@@ -2790,6 +2790,8 @@
     <Content Include="Content\custom\supplier.js" />
     <Content Include="Content\custom\customer.js" />
     <Content Include="Content\custom\icon.css" />
+    <Content Include="Content\custom\layout.css" />
+    <Content Include="Content\custom\login.css" />
     <Content Include="Content\custom\treeView.css" />
     <Content Include="Content\Site.css" />
     <Content Include="Content\Site1.css" />
