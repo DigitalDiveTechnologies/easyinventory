@@ -17,3 +17,11 @@
     background-color: transparent;
     min-height: 0;
 }
+
+/* The header logo is 230px wide. Keep the full product name on one line. */
+.main-header .logo {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    padding: 0 8px;
+}

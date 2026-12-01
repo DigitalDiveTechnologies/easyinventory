@@ -25,6 +25,8 @@
 
 .login-logo {
     margin-bottom: 16px;
+    font-size: 28px;
+    line-height: 1.2;
 }
 
 .login-box-msg {
@@ -79,7 +81,7 @@
 
 @media (max-width: 420px) {
     .login-logo {
-        font-size: 26px;
+        font-size: 22px;
         margin-bottom: 12px;
     }
 }
