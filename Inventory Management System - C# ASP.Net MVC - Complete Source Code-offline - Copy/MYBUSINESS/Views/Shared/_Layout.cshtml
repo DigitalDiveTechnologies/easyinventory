@@ -27,6 +27,7 @@
     <!-- AdminLTE Skins. Choose a skin from the css/skins
          folder instead of downloading all of them to reduce the load. -->
     <link rel="stylesheet" href="~/dist/css/skins/_all-skins.min.css">
+    <link href="~/Content/custom/layout.css" rel="stylesheet" />
     <!-- Morris chart -->
     @*<link rel="stylesheet" href="~/bower_components/morris.js/morris.css">*@
     <!-- jvectormap -->
@@ -560,8 +561,11 @@
                         <li class="active">Dashboard</li>
                     </ol>*@
             </section>
-            <!-- Main content -->
-            @RenderBody()
+            <!-- Main content. The .content padding offsets Bootstrap's -15px
+                 row/form margins so labels cannot slide under the sidebar. -->
+            <section class="content">
+                @RenderBody()
+            </section>
             <!-- /.content -->
         </div>
         <!-- /.content-wrapper -->
