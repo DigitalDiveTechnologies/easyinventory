@@ -300,6 +300,7 @@
     </Compile>
     <Compile Include="Models\ManageViewModels.cs" />
     <Compile Include="CustomClasses\MetaDataClasses\Product_Metadata.cs" />
+    <Compile Include="Models\PrintableInvoice.cs" />
     <Compile Include="Models\MyBusinessInfo.cs">
       <DependentUpon>BusinessDataModel.tt</DependentUpon>
     </Compile>
@@ -3083,6 +3084,7 @@
     <Content Include="Views\StockTransections\Summary.cshtml" />
     <Content Include="Views\Dashboard\Index.cshtml" />
     <Content Include="Views\MyBusinessInfoes\Edit.cshtml" />
+    <Content Include="Views\Shared\PrintableInvoice.cshtml" />
     <None Include="Web.Debug.Config">
       <DependentUpon>Web.Config</DependentUpon>
     </None>
@@ -3107,12 +3109,6 @@
     <Service Include="{4A0DDDB5-7A95-4FBF-97CC-616D07737A77}" />
     <Service Include="{508349B6-6B84-4DF5-91F0-309BEEBAD82D}" />
     <Service Include="{C0C07587-41A7-46C8-8FBD-3F9C8EBE2DDC}" />
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="Reports\Purchase_GoldPanel.rdlc" />
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="Reports\Sale_GoldPanel.rdlc" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="bin\" />
