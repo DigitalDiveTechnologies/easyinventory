@@ -1,0 +1,75 @@
+@model MYBUSINESS.Models.PrintableInvoice
+@{
+    Layout = null;
+    var business = Model.Business;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@Model.Title @Model.Number</title>
+    <style>
+        body { font: 15px Arial, sans-serif; color: #111; max-width: 960px; margin: 2em auto; padding: 0 1em; }
+        h1, h2, p { margin: .5em 0; }
+        table { width: 100%; border-collapse: collapse; margin: 1em 0; }
+        th, td { border-bottom: 1px solid #bbb; padding: .45em; text-align: left; }
+        .amount { text-align: right; }
+        .totals { margin-left: auto; width: auto; min-width: 12em; }
+        .remarks { white-space: pre-wrap; overflow-wrap: break-word; }
+        @@media print {
+            .print-controls { display: none; }
+            body { max-width: none; margin: 0; padding: 0; }
+            thead { display: table-header-group; }
+            tr { break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <button class="print-controls" type="button" onclick="window.print()">Print / Save as PDF</button>
+    @if (business != null)
+    {
+        <h1>@business.BizName</h1>
+        <p>@business.Tagline</p>
+        <p>@business.BizAddress</p>
+        <p>@business.Mobile @business.Email @business.Website</p>
+    }
+    <h2>@Model.Title #@Model.Number</h2>
+    <p>Date: @String.Format("{0:dd MMM yyyy HH:mm}", Model.Date)</p>
+    <p>@Model.PartyLabel: @Model.PartyName</p>
+    <p>@Model.PartyAddress</p>
+    <table>
+        <thead>
+            <tr><th>Product</th><th>Type</th><th>Quantity</th><th>Unit</th><th class="amount">Price per piece</th><th class="amount">Amount</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var line in Model.Lines)
+            {
+                <tr>
+                    <td>@line.Product</td>
+                    <td>@(line.IsReturn ? "Return" : "Order")</td>
+                    <td>@line.Quantity</td>
+                    <td>@(line.IsPack ? String.Format("Pack ({0} per pack)", line.PerPack) : "Piece")</td>
+                    <td class="amount">@String.Format("{0:N2}", line.UnitPrice)</td>
+                    <td class="amount">@String.Format("{0:N2}", line.Amount)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <table class="totals">
+        <tbody>
+            <tr><th>Order amount</th><td class="amount">@String.Format("{0:N2}", Model.OrderAmount)</td></tr>
+            <tr><th>Return amount</th><td class="amount">@String.Format("{0:N2}", Model.ReturnAmount)</td></tr>
+            <tr><th>Discount</th><td class="amount">@String.Format("{0:N2}", Model.Discount)</td></tr>
+            <tr><th>Previous balance</th><td class="amount">@String.Format("{0:N2}", Model.PreviousBalance)</td></tr>
+            <tr><th>Paid / refunded</th><td class="amount">@String.Format("{0:N2}", Model.Paid)</td></tr>
+            <tr><th>Balance</th><td class="amount">@String.Format("{0:N2}", Model.Balance)</td></tr>
+        </tbody>
+    </table>
+    <p>Payment method: @Model.PaymentMethod</p>
+    @if (!String.IsNullOrWhiteSpace(Model.Remarks))
+    {
+        <p class="remarks">@Model.Remarks</p>
+    }
+</body>
+</html>

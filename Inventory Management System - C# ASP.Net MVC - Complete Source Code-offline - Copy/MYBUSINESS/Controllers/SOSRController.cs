@@ -821,72 +821,69 @@ namespace MYBUSINESS.Controllers
             return File(renderBytes, mimeType);
 
         }
-        public FileContentResult PrintSO3(string id)
+        public ActionResult PrintSO3(string id)
         {
-            id = Decode(id);
-            // Variables
-            Warning[] warnings;
-            string[] streamIds;
-            string mimeType = "application/pdf";
-            string encoding = string.Empty;
-            string extension = "pdf";
-            byte[] bytes;
-
-            // Setup the report viewer object and get the array of bytes
-            ReportViewer viewer = new ReportViewer();
-            viewer.ProcessingMode = ProcessingMode.Local;
-
-            //SO sO = db.SOes.FirstOrDefault(x => x.Id == id);
-            Employee emp = db.Employees.FirstOrDefault(x => x.Id == db.SOes.FirstOrDefault(y => y.Id == id).EmployeeId);
-            if (emp.Login == "LahoreKarachi")
-            { viewer.LocalReport.ReportPath = Server.MapPath("~/Reports/Sale_LahoreKarachi.rdlc"); }
-            else
-            { viewer.LocalReport.ReportPath = Server.MapPath("~/Reports/Sale_GoldPanel.rdlc"); }
-
-
-
-
-
-            ReportDataSource reportDataSource = new ReportDataSource();
-
-            reportDataSource.Name = "DataSet1";
-            reportDataSource.Value = db.spSOReport(id).AsEnumerable();//db.spSOReceipt;// BusinessDataSetTableAdapters
-            viewer.LocalReport.DataSources.Add(reportDataSource);
-            viewer.LocalReport.SetParameters(new ReportParameter("SaleOrderID", id));
-            viewer.LocalReport.Refresh();
-            //byte[] bytes = viewer.LocalReport.Render("PDF", null, out mimeType, out encoding, out extension, out streamIds, out warnings);
-            if (FileTempered(viewer.LocalReport.ReportPath) == true)
+            if (String.IsNullOrWhiteSpace(id))
             {
-                bytes = Encoding.ASCII.GetBytes("Report not found. Contact +92 300 88 55 011");
-
+                return HttpNotFound();
             }
-            else
-            { bytes = viewer.LocalReport.Render("PDF"); }//, null, out mimeType, out encoding, out extension, out streamIds, out warnings);}
 
-            //// Now that you have all the bytes representing the PDF report, buffer it and send it to the client.
-            Response.Buffer = true;
-            Response.Clear();
-            Response.ContentType = mimeType;
-            Response.AddHeader("content-disposition", "inline; filename=" + "Sale Receipt" + "." + extension);
-            //Response.Write(@"<script type='text/javascript' language='javascript'>window.open('page.html','_blank').focus();</script>");
-            Response.BinaryWrite(bytes); // create the file
-            //Response.End();
-            ////return Response.Flush(); // send it to the client to download
+            try
+            {
+                id = Decode(id);
+            }
+            catch (FormatException)
+            {
+                return HttpNotFound();
+            }
+            catch (OverflowException)
+            {
+                return HttpNotFound();
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return HttpNotFound();
+            }
 
-            //return File(bytes, "application/pdf");
+            var order = db.SOes.AsNoTracking()
+                .Include(x => x.Customer)
+                .Include(x => x.SODs.Select(line => line.Product))
+                .SingleOrDefault(x => x.Id == id);
+            if (order == null)
+            {
+                return HttpNotFound();
+            }
 
-            return new FileContentResult(bytes, mimeType);
+            Response.Cache.SetCacheability(HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
 
-            //System.IO.Stream stream = rd.ExportToStream(CrystalDecisions.Shared.ExportFormatType.PortableDocFormat);
-
-            ////stream.Seek(0, System.IO.SeekOrigin.Begin);
-            //System.IO.BinaryReader br = new System.IO.BinaryReader(stream);
-            //byte[] getBytes = null;
-            //getBytes = br.ReadBytes(Convert.ToInt32(br.BaseStream.Length));
-            //HttpContext.Response.AddHeader("content-disposition", "inline; filename=" + "SOSR.pdf");
-
-            //return File(getBytes, "application/pdf");
-
+            return View("~/Views/Shared/PrintableInvoice.cshtml", new PrintableInvoice
+            {
+                Business = db.MyBusinessInfoes.AsNoTracking().OrderBy(x => x.Id).FirstOrDefault(),
+                Title = order.SaleReturn == true ? "Sale Return" : "Sale Order",
+                Number = order.SOSerial.HasValue ? order.SOSerial.Value.ToString() : order.Id,
+                Date = order.Date,
+                PartyLabel = "Customer",
+                PartyName = order.Customer == null ? null : order.Customer.Name,
+                PartyAddress = order.Customer == null ? null : order.Customer.Address,
+                OrderAmount = order.SaleOrderAmount,
+                ReturnAmount = order.SaleReturnAmount,
+                Discount = order.Discount,
+                PreviousBalance = order.PrevBalance,
+                Paid = order.BillPaid,
+                Balance = order.Balance,
+                PaymentMethod = order.PaymentMethod,
+                Remarks = order.Remarks,
+                Lines = order.SODs.OrderBy(x => x.SODId).Select(x => new PrintableInvoiceLine
+                {
+                    Product = x.Product == null ? null : x.Product.Name,
+                    IsReturn = x.SaleType == true,
+                    Quantity = x.Quantity,
+                    IsPack = x.IsPack == true,
+                    PerPack = x.PerPack,
+                    UnitPrice = x.SalePrice
+                }).ToList()
+            });
         }
 
         public decimal GetPreviousBalance(int id)

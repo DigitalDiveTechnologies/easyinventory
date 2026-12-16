@@ -506,69 +506,69 @@ namespace MYBUSINESS.Controllers
             return File(renderBytes, mimeType);
 
         }
-        public FileContentResult PrintSO3(string id)
+        public ActionResult PrintSO3(string id)
         {
+            if (String.IsNullOrWhiteSpace(id))
+            {
+                return HttpNotFound();
+            }
 
+            try
+            {
+                id = Decode(id);
+            }
+            catch (FormatException)
+            {
+                return HttpNotFound();
+            }
+            catch (OverflowException)
+            {
+                return HttpNotFound();
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                return HttpNotFound();
+            }
 
-            id = Decode(id);
-            // Variables
-            Warning[] warnings;
-            string[] streamIds;
-            string mimeType = "application/pdf";
-            string encoding = string.Empty;
-            string extension = "pdf";
+            var order = db.POes.AsNoTracking()
+                .Include(x => x.Supplier)
+                .Include(x => x.PODs.Select(line => line.Product))
+                .SingleOrDefault(x => x.Id == id);
+            if (order == null)
+            {
+                return HttpNotFound();
+            }
 
+            Response.Cache.SetCacheability(HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
 
-            // Setup the report viewer object and get the array of bytes
-            ReportViewer viewer = new ReportViewer();
-            viewer.ProcessingMode = ProcessingMode.Local;
-
-            //PO pO = db.POes.FirstOrDefault(x => x.Id == id);
-            Employee emp = db.Employees.FirstOrDefault(x => x.Id == db.POes.FirstOrDefault(y => y.Id == id).EmployeeId);
-            if (emp.Login == "LahoreKarachi")
-            { viewer.LocalReport.ReportPath = Server.MapPath("~/Reports/Purchase_LahoreKarachi.rdlc"); }
-            else
-            { viewer.LocalReport.ReportPath = Server.MapPath("~/Reports/Purchase_GoldPanel.rdlc"); }
-
-            ReportDataSource reportDataSource = new ReportDataSource();
-
-            reportDataSource.Name = "DataSet1";
-            reportDataSource.Value = db.spPOReport(id).AsEnumerable();//db.spSOReceipt;// BusinessDataSetTableAdapters
-            viewer.LocalReport.DataSources.Add(reportDataSource);
-            viewer.LocalReport.SetParameters(new ReportParameter("PurchaseOrderID", id));
-            viewer.LocalReport.Refresh();
-            //byte[] bytes = viewer.LocalReport.Render("PDF", null, out mimeType, out encoding, out extension, out streamIds, out warnings);
-            byte[] bytes = viewer.LocalReport.Render("PDF");//, null, out mimeType, out encoding, out extension, out streamIds, out warnings);
-            // Now that you have all the bytes representing the PDF report, buffer it and send it to the client.
-            Response.Buffer = true;
-            Response.Clear();
-            Response.ContentType = mimeType;
-            Response.AddHeader("content-disposition", "inline;filename=" + "myfile" + "." + extension);
-            Response.BinaryWrite(bytes); // create the file
-            //return Response.Flush(); // send it to the client to download
-            return new FileContentResult(bytes, mimeType);
-
-
-
-
-            //System.IO.Stream stream = rd.ExportToStream(CrystalDecisions.Shared.ExportFormatType.PortableDocFormat);
-
-            ////stream.Seek(0, System.IO.SeekOrigin.Begin);
-            //System.IO.BinaryReader br = new System.IO.BinaryReader(stream);
-            //byte[] getBytes = null;
-            //getBytes = br.ReadBytes(Convert.ToInt32(br.BaseStream.Length));
-            //HttpContext.Response.AddHeader("content-disposition", "inline; filename=" + "POPR.pdf");
-
-            //return File(getBytes, "application/pdf");
-
-
-
-
-
-
-
-
-
+            return View("~/Views/Shared/PrintableInvoice.cshtml", new PrintableInvoice
+            {
+                Business = db.MyBusinessInfoes.AsNoTracking().OrderBy(x => x.Id).FirstOrDefault(),
+                Title = order.PurchaseReturn == true ? "Purchase Return" : "Purchase Order",
+                Number = order.POSerial.HasValue ? order.POSerial.Value.ToString() : order.Id,
+                Date = order.Date,
+                PartyLabel = "Supplier",
+                PartyName = order.Supplier == null ? null : order.Supplier.Name,
+                PartyAddress = order.Supplier == null ? null : order.Supplier.Address,
+                OrderAmount = order.PurchaseOrderAmount,
+                ReturnAmount = order.PurchaseReturnAmount,
+                Discount = order.Discount,
+                PreviousBalance = order.PrevBalance,
+                Paid = order.BillPaid,
+                Balance = order.Balance,
+                PaymentMethod = order.PaymentMethod,
+                Remarks = order.Remarks,
+                Lines = order.PODs.OrderBy(x => x.PODId).Select(x => new PrintableInvoiceLine
+                {
+                    Product = x.Product == null ? null : x.Product.Name,
+                    IsReturn = x.SaleType == true,
+                    Quantity = x.Quantity,
+                    IsPack = x.IsPack == true,
+                    PerPack = x.PerPack,
+                    UnitPrice = x.PurchasePrice
+                }).ToList()
+            });
         }
 
         public decimal GetPreviousBalance(int id)
