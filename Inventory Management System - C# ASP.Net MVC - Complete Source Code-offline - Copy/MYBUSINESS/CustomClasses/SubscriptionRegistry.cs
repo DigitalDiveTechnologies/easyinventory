@@ -1,11 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace MYBUSINESS.CustomClasses
 {
+    public static class OwnerPortalAccess
+    {
+        public static bool Allows(bool https, string enabled, bool customerInstallation,
+            string configuredEmployee, int? signedInEmployee)
+        {
+            int ownerId;
+            return https && String.Equals(enabled, "true", StringComparison.Ordinal) && !customerInstallation
+                && Int32.TryParse(configuredEmployee, NumberStyles.None, CultureInfo.InvariantCulture, out ownerId)
+                && ownerId > 0 && signedInEmployee == ownerId;
+        }
+    }
+
     public sealed class SubscriptionRegistry
     {
         private static readonly Regex CustomerId = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z", RegexOptions.CultureInvariant);
