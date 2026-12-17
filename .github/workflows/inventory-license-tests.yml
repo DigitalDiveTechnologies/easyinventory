@@ -28,6 +28,9 @@ jobs:
       - name: Restore and compile Inventory
         shell: powershell
         run: |
+          subst X: $env:GITHUB_WORKSPACE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location X:\
           $solution = Get-ChildItem -Recurse -File -Filter MYBUSINESS.sln | Select-Object -First 1
           if (-not $solution) { throw 'Inventory solution not found.' }
           nuget restore $solution.FullName -NonInteractive
