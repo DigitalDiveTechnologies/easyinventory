@@ -16,11 +16,18 @@ jobs:
           persist-credentials: false
       - name: Test settings validation and isolated destination checks
         run: python3 tools/inventory-licensing/Test-OwnerConfig.py
+      - name: Parse WinSCP deployment script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools/inventory-licensing/Deploy-OwnerConfig.WinSCP.ps1'), [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count) { $parseErrors | Write-Output; exit 1 }
   activate:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: windows-2022
-    timeout-minutes: 5
+    timeout-minutes: 8
     concurrency:
       group: inventory-live-ftp
       cancel-in-progress: false
@@ -34,4 +41,5 @@ jobs:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-        run: python tools/inventory-licensing/Deploy-OwnerConfig.py
+        shell: pwsh
+        run: ./tools/inventory-licensing/Deploy-OwnerConfig.WinSCP.ps1
