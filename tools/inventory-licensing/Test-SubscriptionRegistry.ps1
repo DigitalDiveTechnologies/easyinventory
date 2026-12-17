@@ -4,6 +4,14 @@ $source = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'Subscriptio
 if ($source.Count -ne 1) { throw 'Could not find the subscription registry source.' }
 $verifier = Join-Path $source[0].DirectoryName 'license.cs'
 Add-Type -Path @($verifier, $source[0].FullName) -ReferencedAssemblies @('System.dll', 'System.Xml.dll', 'System.Core.dll')
+if (-not [MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($true,'true',$false,'42',42)) { throw 'Selected owner must be allowed.' }
+if ([MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($true,'true',$false,'42',41)) { throw 'Another employee must be blocked.' }
+if ([MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($true,'true',$false,'42',$null)) { throw 'Signed-out users must be blocked.' }
+if ([MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($false,'true',$false,'42',42)) { throw 'HTTP must be blocked.' }
+if ([MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($true,'false',$false,'42',42)) { throw 'Disabled portal must be blocked.' }
+if ([MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($true,'true',$true,'42',42)) { throw 'Customer deployments must be blocked.' }
+if ([MYBUSINESS.CustomClasses.OwnerPortalAccess]::Allows($true,'true',$false,'bad',42)) { throw 'Invalid owner setup must be blocked.' }
+'Passed: owner-only checks over HTTPS; fails closed for other accounts and customer deployments.'
 $issuer = Join-Path $PSScriptRoot 'Issue-License.ps1'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $null = New-Item -ItemType Directory -Path $tmp
