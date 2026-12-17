@@ -1,0 +1,497 @@
+# Builds the Inventory MVC app and uploads the Release publish output to the
+# live SmarterASP site. Credentials are repository secrets only.
+#
+# The FTP login root is the site root, so the remote path is /.
+# Nothing already on the server is deleted. These are never uploaded:
+#   - the site-root Web.config (live SQL connection string)
+#   - App_Data/ and any *.mdf / *.ldf
+#   - upload folders and log folders
+# Views/Web.config IS uploaded: it only configures Razor and blocks direct
+# access to .cshtml files. It has no connection strings.
+name: Deploy Inventory to SmarterASP
+
+on:
+  push:
+    branches:
+      - main
+      # Temporary, so this branch can prove the build before the pull request.
+      # Removed once the build has passed; do not leave this in the merged file.
+      - cursor/inventory-ftp-deploy-1294
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time. Do not cancel an in-progress deploy: a killed upload
+# can leave app_offline.htm on the server.
+concurrency:
+  group: inventory-live-ftp
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Restore and publish Release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $project = @(Get-ChildItem -Recurse -Filter MYBUSINESS.csproj -File)
+          if ($project.Count -ne 1) { throw "Expected exactly one MYBUSINESS.csproj, found $($project.Count)." }
+          $project = $project[0]
+          $projectDir = $project.Directory.FullName
+
+          # The committed obj/ tree contains another machine's absolute paths
+          # (FileListAbsolute.txt, _WPPLastBuildInfo.txt). Publishing against
+          # that cache fails or points at the old local publish folder.
+          foreach ($stale in @('obj', 'bin')) {
+            $path = Join-Path $projectDir $stale
+            if (Test-Path -LiteralPath $path) {
+              Remove-Item -LiteralPath $path -Recurse -Force
+            }
+          }
+
+          $packages = Join-Path $project.Directory.Parent.FullName 'packages'
+          nuget restore (Join-Path $projectDir 'packages.config') -PackagesDirectory $packages -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found.' }
+          $webTargets = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\Microsoft\VisualStudio\v*\WebApplications\Microsoft.WebApplication.targets' | Select-Object -First 1
+          if (-not $webTargets) { throw 'Microsoft.WebApplication.targets was not found on this runner.' }
+          $installVersion = & $vswhere -latest -requires Microsoft.Component.MSBuild -property installationVersion | Select-Object -First 1
+          $vsMajor = ($installVersion -split '\.')[0]
+          if ($vsMajor -notmatch '^\d+$') { throw "Could not read the Visual Studio version from '$installVersion'." }
+          $vsVersion = "$vsMajor.0"
+          Write-Output "MSBuild: $msbuild"
+          Write-Output "Web targets: $webTargets"
+          Write-Output "VisualStudioVersion: $vsVersion"
+
+          $publish = Join-Path $env:RUNNER_TEMP 'inventory-publish'
+          if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
+          New-Item -ItemType Directory -Path $publish -Force | Out-Null
+          $publishUrl = $publish.TrimEnd('\') + '\'
+
+          & $msbuild $project.FullName `
+            /m `
+            /t:Rebuild `
+            /p:Configuration=Release `
+            /p:Platform=AnyCPU `
+            /p:VisualStudioVersion=$vsVersion `
+            /p:DeployOnBuild=true `
+            /p:PublishProfile=ReleaseFileSystem `
+            /p:WebPublishMethod=FileSystem `
+            /p:PublishDir=$publishUrl `
+            /p:publishUrl=$publishUrl `
+            /p:DeleteExistingFiles=false `
+            /p:ExcludeApp_Data=true `
+            /p:PrecompileBeforePublish=false `
+            /p:MvcBuildViews=false `
+            /p:AutoParameterizationWebConfigConnectionStrings=false `
+            /p:TransformWebConfigEnabled=false `
+            /nologo `
+            /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Release publish failed.' }
+
+          $publishedDll = Join-Path $publish 'bin\MYBUSINESS.dll'
+          if (-not (Test-Path -LiteralPath $publishedDll)) {
+            Write-Output 'Publish folder does not contain bin\MYBUSINESS.dll. MYBUSINESS.dll files under the project:'
+            Get-ChildItem -LiteralPath $projectDir -Recurse -Filter MYBUSINESS.dll -File |
+              ForEach-Object { Write-Output $_.FullName }
+            throw 'Release publish did not write bin\MYBUSINESS.dll to the publish folder.'
+          }
+
+          function Remove-PayloadPath([string]$Relative) {
+            $path = Join-Path $publish $Relative
+            if (Test-Path -LiteralPath $path) {
+              Remove-Item -LiteralPath $path -Recurse -Force
+              Write-Output "Removed from payload: $Relative"
+            }
+          }
+
+          $rootConfig = Join-Path $publish 'Web.config'
+          if (-not (Test-Path -LiteralPath $rootConfig)) {
+            throw 'Publish did not produce a root Web.config to strip. Refusing to upload an unexpected layout.'
+          }
+          $rootText = Get-Content -LiteralPath $rootConfig -Raw
+          if ($rootText -notmatch 'connectionStrings') {
+            throw 'Published root Web.config has no connectionStrings section. Refusing to continue.'
+          }
+          if ($rootText -notmatch 'LocalDB') {
+            throw 'Published root Web.config is not the repo LocalDB file. Refusing to continue.'
+          }
+          Remove-Item -LiteralPath $rootConfig -Force
+
+          foreach ($relative in @(
+              'Web.Debug.config', 'Web.Release.config', 'Web.Debug.Config', 'Web.Release.Config',
+              'App_Data', 'Uploads', 'Upload', 'uploads', 'UploadedFiles', 'UserFiles', 'Attachments',
+              'Logs', 'Log', 'logs', 'log', 'LogFiles', 'ElmahLogs',
+              'ConnectToDB.exe', 'BusinessApp.url', 'obj'
+            )) {
+            Remove-PayloadPath $relative
+          }
+
+          Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in @('.mdf', '.ldf') } |
+            ForEach-Object {
+              Write-Output "Removed database file from payload: $($_.FullName.Substring($publish.Length))"
+              Remove-Item -LiteralPath $_.FullName -Force
+            }
+
+          Get-ChildItem -LiteralPath $publish -Recurse -Filter Web.config -File | ForEach-Object {
+            $relative = $_.FullName.Substring($publish.Length).TrimStart('\')
+            if ($relative -ieq 'Views\Web.config') { return }
+            Write-Output "Removed nested Web.config from payload: $relative"
+            Remove-Item -LiteralPath $_.FullName -Force
+          }
+
+          Get-ChildItem -LiteralPath $publish -Recurse -Filter *.dll.config -File | ForEach-Object {
+            $text = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction SilentlyContinue
+            if ($text -match 'connectionString') {
+              Write-Output "Removed connection-string config from payload: $($_.Name)"
+              Remove-Item -LiteralPath $_.FullName -Force
+            }
+          }
+
+          $required = @(
+            'bin\MYBUSINESS.dll',
+            'Views\Web.config',
+            'Global.asax',
+            'Content',
+            'Scripts'
+          )
+          foreach ($relative in $required) {
+            if (-not (Test-Path -LiteralPath (Join-Path $publish $relative))) {
+              throw "Publish payload is missing $relative."
+            }
+          }
+
+          $viewsConfig = Get-Content -LiteralPath (Join-Path $publish 'Views\Web.config') -Raw
+          if ($viewsConfig -match 'connectionString') {
+            throw 'Views/Web.config contains a connection string. Refusing to upload it.'
+          }
+          if ($viewsConfig -notmatch 'BlockViewHandler') {
+            throw 'Views/Web.config is missing BlockViewHandler.'
+          }
+          if ($viewsConfig -notmatch 'MvcWebRazorHostFactory') {
+            throw 'Views/Web.config is missing the MVC Razor host factory.'
+          }
+
+          $assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $publish 'bin\MYBUSINESS.dll'))
+          if ($assembly.Name -ne 'MYBUSINESS') { throw 'Unexpected assembly name in the publish payload.' }
+
+          $fonts = @(Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in @('.eot', '.ttf', '.woff', '.woff2') })
+          if ($fonts.Count -lt 1) { throw 'Publish payload contains no font files.' }
+
+          foreach ($forbidden in @('Web.config', 'App_Data')) {
+            if (Test-Path -LiteralPath (Join-Path $publish $forbidden)) {
+              throw "Payload still contains $forbidden."
+            }
+          }
+          $databaseFiles = @(Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in @('.mdf', '.ldf') })
+          if ($databaseFiles.Count -gt 0) { throw 'Payload still contains a database file.' }
+
+          $fileCount = @(Get-ChildItem -LiteralPath $publish -Recurse -File).Count
+          Write-Output "Publish payload: $fileCount files."
+          Write-Output 'Top-level entries:'
+          Get-ChildItem -LiteralPath $publish | ForEach-Object { Write-Output ("  " + $_.Name) }
+          Write-Output 'Included Views/Web.config (Razor setup and BlockViewHandler only; no connection string).'
+          Write-Output 'Excluded from upload: root Web.config, App_Data, *.mdf, *.ldf, upload folders, log folders.'
+
+          $tools = Join-Path $env:RUNNER_TEMP 'winscp-tool'
+          New-Item -ItemType Directory -Path $tools -Force | Out-Null
+          nuget install WinSCP -Version 6.7.2 -OutputDirectory $tools -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the WinSCP NuGet package.' }
+          # pwsh is .NET (not .NET Framework); use the netstandard2.0 assembly.
+          $winscpDll = @(Get-ChildItem -Path $tools -Recurse -Filter WinSCPnet.dll | Where-Object { $_.FullName -match '\\netstandard2\.0\\' })
+          $winscpExe = @(Get-ChildItem -Path $tools -Recurse -Filter WinSCP.exe)
+          if ($winscpDll.Count -lt 1 -or $winscpExe.Count -lt 1) { throw 'WinSCP package did not contain the netstandard assembly and WinSCP.exe.' }
+          Add-Type -Path $winscpDll[0].FullName
+          foreach ($probe in @(
+              { [WinSCP.SynchronizationMode]::Remote },
+              { [WinSCP.SynchronizationCriteria]::Time },
+              { [WinSCP.FtpSecure]::Explicit },
+              { [WinSCP.FtpSecure]::None },
+              { [WinSCP.FtpMode]::Passive },
+              { [WinSCP.TransferMode]::Binary },
+              { [WinSCP.OverwriteMode]::Overwrite }
+            )) { $null = & $probe }
+          foreach ($member in @(
+              @{ Type = [WinSCP.SessionOptions]; Name = 'GiveUpSecurityAndAcceptAnyTlsHostCertificate' },
+              @{ Type = [WinSCP.Session]; Name = 'ExecutablePath' },
+              @{ Type = [WinSCP.SessionOptions]; Name = 'FtpSecure' },
+              @{ Type = [WinSCP.SessionOptions]; Name = 'FtpMode' }
+            )) {
+            if ($null -eq $member.Type.GetProperty($member.Name)) {
+              throw "WinSCP is missing $($member.Type.Name).$($member.Name)."
+            }
+          }
+          $sessionMethods = @([WinSCP.Session].GetMethods() | ForEach-Object { $_.Name })
+          foreach ($method in @('PutFiles', 'SynchronizeDirectories', 'RemoveFiles')) {
+            if ($sessionMethods -notcontains $method) { throw "WinSCP Session is missing $method." }
+          }
+          Write-Output 'WinSCP assembly loaded and the FTP API used by the deploy step is present.'
+
+          function Add-GitHubEnv([string]$Name, [string]$Value) {
+            [IO.File]::AppendAllText($env:GITHUB_ENV, "$Name=$Value`n")
+          }
+          Add-GitHubEnv 'PUBLISH_DIR' $publish
+          Add-GitHubEnv 'WINSCP_DLL' $winscpDll[0].FullName
+          Add-GitHubEnv 'WINSCP_EXE' $winscpExe[0].FullName
+
+      - name: Deploy publish output over FTP
+        shell: pwsh
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          foreach ($name in @('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD')) {
+            $secret = [Environment]::GetEnvironmentVariable($name)
+            if (-not [string]::IsNullOrEmpty($secret)) {
+              Write-Output "::add-mask::$secret"
+            }
+          }
+
+          $missing = @()
+          foreach ($name in @('FTP_SERVER', 'FTP_USERNAME', 'FTP_PASSWORD')) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              $missing += $name
+            }
+          }
+          if ($missing.Count -gt 0) {
+            $list = $missing -join ', '
+            Write-Output "::error title=Missing FTP secrets::Add repository secret(s) $list under Settings > Secrets and variables > Actions. The live site was not changed."
+            throw "Missing GitHub Actions secret(s): $list. Add them under Settings > Secrets and variables > Actions. The live site was not changed."
+          }
+
+          $publish = $env:PUBLISH_DIR
+          if ([string]::IsNullOrWhiteSpace($publish) -or -not (Test-Path -LiteralPath (Join-Path $publish 'bin\MYBUSINESS.dll'))) {
+            throw 'Publish payload is missing. The live site was not changed.'
+          }
+          if (Test-Path -LiteralPath (Join-Path $publish 'Web.config')) {
+            throw 'Refusing to deploy because the payload still contains the root Web.config.'
+          }
+          if (Test-Path -LiteralPath (Join-Path $publish 'App_Data')) {
+            throw 'Refusing to deploy because the payload still contains App_Data.'
+          }
+
+          $rawServer = $env:FTP_SERVER.Trim()
+          $rawServer = $rawServer -replace '^(?i)ftpes://', ''
+          $rawServer = $rawServer -replace '^(?i)ftps://', ''
+          $rawServer = $rawServer -replace '^(?i)ftp://', ''
+          $rawServer = $rawServer.Trim().TrimEnd('/')
+          if ($rawServer -match '/') {
+            throw 'FTP_SERVER must be a hostname, optionally host:port. Do not include a path. The upload always targets the FTP login root (/). The live site was not changed.'
+          }
+          $port = 21
+          $hostName = $rawServer
+          if ($rawServer -match '^(?<host>.+):(?<port>\d+)$') {
+            $hostName = $Matches.host
+            $port = [int]$Matches.port
+          }
+          if ([string]::IsNullOrWhiteSpace($hostName) -or $port -le 0) {
+            throw 'FTP_SERVER could not be read as a hostname. The live site was not changed.'
+          }
+
+          function Hide-Secrets([string]$Message) {
+            if ([string]::IsNullOrEmpty($Message)) { return '' }
+            foreach ($name in @('FTP_PASSWORD', 'FTP_USERNAME', 'FTP_SERVER')) {
+              $secret = [Environment]::GetEnvironmentVariable($name)
+              if (-not [string]::IsNullOrEmpty($secret)) {
+                $Message = $Message.Replace($secret, "***$name***")
+              }
+            }
+            if (-not [string]::IsNullOrEmpty($hostName)) {
+              $Message = $Message.Replace($hostName, '***FTP_SERVER***')
+            }
+            return $Message
+          }
+
+          function Get-FtpFailureKind([string]$Message) {
+            $text = $Message.ToLowerInvariant()
+            if ($text -match 'certificate|not trusted|untrusted|tls host|hostname mismatch') { return 'certificate' }
+            if ($text -match 'access denied|authentication failed|login incorrect|530') { return 'auth' }
+            if ($text -match 'explicit tls|auth tls|ssl negotiation|tls negotiation|ftp over tls|does not support tls|secure connection') { return 'tls' }
+            return 'other'
+          }
+
+          if (-not (Test-Path -LiteralPath $env:WINSCP_DLL) -or -not (Test-Path -LiteralPath $env:WINSCP_EXE)) {
+            throw 'WinSCP was not staged by the publish step.'
+          }
+          Add-Type -Path $env:WINSCP_DLL
+
+          function Connect-Ftp([WinSCP.FtpSecure]$Secure, [bool]$AcceptAnyCertificate) {
+            $options = New-Object WinSCP.SessionOptions
+            $options.Protocol = [WinSCP.Protocol]::Ftp
+            $options.HostName = $hostName
+            $options.PortNumber = $port
+            $options.UserName = $env:FTP_USERNAME
+            $options.Password = $env:FTP_PASSWORD
+            $options.FtpSecure = $Secure
+            $options.FtpMode = [WinSCP.FtpMode]::Passive
+            $options.Timeout = [TimeSpan]::FromSeconds(60)
+            $options.GiveUpSecurityAndAcceptAnyTlsHostCertificate = $AcceptAnyCertificate
+            $opened = New-Object WinSCP.Session
+            $opened.ExecutablePath = $env:WINSCP_EXE
+            $opened.Timeout = [TimeSpan]::FromMinutes(5)
+            try {
+              $opened.Open($options)
+              return $opened
+            } catch {
+              $opened.Dispose()
+              throw
+            }
+          }
+
+          $session = $null
+          $connectedHow = $null
+          try {
+            try {
+              $session = Connect-Ftp ([WinSCP.FtpSecure]::Explicit) $false
+              $connectedHow = 'explicit TLS'
+            } catch {
+              $detail = Hide-Secrets $_.Exception.ToString()
+              $kind = Get-FtpFailureKind $detail
+              if ($kind -eq 'auth') {
+                throw "FTP login failed. Check the FTP_USERNAME and FTP_PASSWORD secrets. $detail"
+              }
+              if ($kind -eq 'certificate') {
+                Write-Output 'Explicit TLS is available, but the server certificate was not trusted. Retrying explicit TLS with encryption and without certificate validation.'
+                try {
+                  $session = Connect-Ftp ([WinSCP.FtpSecure]::Explicit) $true
+                  $connectedHow = 'explicit TLS (certificate not validated)'
+                } catch {
+                  throw ("Explicit TLS failed. The live site was not changed. " + (Hide-Secrets $_.Exception.ToString()))
+                }
+              } elseif ($kind -eq 'tls') {
+                Write-Output 'The server did not accept explicit TLS. Falling back to plain FTP in passive mode.'
+                try {
+                  $session = Connect-Ftp ([WinSCP.FtpSecure]::None) $false
+                  $connectedHow = 'plain FTP'
+                } catch {
+                  throw ("Plain FTP connection failed. " + (Hide-Secrets $_.Exception.ToString()))
+                }
+              } else {
+                throw "Could not open an FTP connection. The live site was not changed. $detail"
+              }
+            }
+
+            Write-Output "Connected using $connectedHow on port $port, passive mode. Uploading to the FTP login root (/)."
+
+            $offline = Join-Path $env:RUNNER_TEMP 'app_offline.htm'
+            @(
+              '<!DOCTYPE html>'
+              '<html lang="en">'
+              '<head><meta charset="utf-8" /><title>Site update in progress</title></head>'
+              '<body>'
+              '<h1>This site is being updated.</h1>'
+              '<p>Please try again in a minute.</p>'
+              '</body>'
+              '</html>'
+            ) | Set-Content -LiteralPath $offline -Encoding ASCII
+
+            $exclude = @(
+              '/Web.config',
+              '/Web.Debug.config',
+              '/Web.Release.config',
+              '/Web.Debug.Config',
+              '/Web.Release.Config',
+              '/app_offline.htm',
+              'App_Data/',
+              'Uploads/',
+              'Upload/',
+              'uploads/',
+              'UploadedFiles/',
+              'UserFiles/',
+              'Attachments/',
+              'Logs/',
+              'Log/',
+              'logs/',
+              'log/',
+              'LogFiles/',
+              'ElmahLogs/',
+              '*.mdf',
+              '*.ldf',
+              'obj/',
+              'ConnectToDB.exe',
+              'BusinessApp.url'
+            ) -join ';'
+
+            $transfer = New-Object WinSCP.TransferOptions
+            $transfer.TransferMode = [WinSCP.TransferMode]::Binary
+            $transfer.OverwriteMode = [WinSCP.OverwriteMode]::Overwrite
+            $transfer.FileMask = "|$exclude"
+
+            $offlineUploaded = $false
+            $syncError = $null
+            try {
+              $session.PutFiles($offline, '/app_offline.htm', $false).Check()
+              $offlineUploaded = $true
+              Write-Output 'Uploaded app_offline.htm. Waiting for ASP.NET to release file locks.'
+              Start-Sleep -Seconds 10
+
+              # removeFiles is false: files that exist only on the server stay.
+              # mirror uploads changed files even when the server copy is newer.
+              $synced = $session.SynchronizeDirectories(
+                [WinSCP.SynchronizationMode]::Remote,
+                $publish,
+                '/',
+                $false,
+                $true,
+                [WinSCP.SynchronizationCriteria]::Time,
+                $transfer)
+              $synced.Check()
+
+              if ($synced.Removals.Count -ne 0) {
+                throw "The sync removed $($synced.Removals.Count) remote file(s). That is not allowed."
+              }
+              if ($synced.Uploads.Count -lt 1) {
+                throw 'FTP sync uploaded no files. The server contents were not deleted.'
+              }
+              foreach ($upload in $synced.Uploads) {
+                $remoteName = [string]$upload.FileName
+                $leaf = [IO.Path]::GetFileName($remoteName)
+                if ($leaf -eq 'app_offline.htm') { throw 'The site sync included app_offline.htm.' }
+                if ($remoteName -match '(?i)(^|[\\/])App_Data([\\/]|$)') { throw 'The site sync included App_Data.' }
+                if ($leaf -match '(?i)\.(mdf|ldf)$') { throw 'The site sync included a database file.' }
+                if ($leaf -ieq 'Web.config' -and $remoteName -notmatch '(?i)[\\/]Views[\\/]Web\.config$') {
+                  throw 'The site sync included a Web.config outside Views.'
+                }
+              }
+              Write-Output "Uploaded $($synced.Uploads.Count) file(s). Removed $($synced.Removals.Count) remote file(s)."
+            } catch {
+              $syncError = $_
+            } finally {
+              if ($offlineUploaded -and $null -ne $session) {
+                try {
+                  $session.RemoveFiles('/app_offline.htm').Check()
+                  Write-Output 'Removed app_offline.htm.'
+                } catch {
+                  $removal = Hide-Secrets $_.Exception.ToString()
+                  Write-Output '::error title=Site left offline::Could not delete /app_offline.htm. Delete that file from the FTP root to bring the site back.'
+                  if ($null -ne $syncError) {
+                    $removal = (Hide-Secrets $syncError.Exception.ToString()) + ' | ' + $removal
+                  }
+                  $syncError = $removal
+                }
+              }
+            }
+
+            if ($syncError -is [string]) { throw $syncError }
+            if ($null -ne $syncError) { throw (Hide-Secrets $syncError.Exception.ToString()) }
+          } finally {
+            if ($null -ne $session) { $session.Dispose() }
+          }
