@@ -14,9 +14,6 @@ on:
   push:
     branches:
       - main
-      # Temporary, so this branch can prove the build before the pull request.
-      # Removed once the build has passed; do not leave this in the merged file.
-      - cursor/inventory-ftp-deploy-1294
   workflow_dispatch:
 
 permissions:
