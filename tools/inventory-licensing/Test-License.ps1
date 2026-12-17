@@ -3,7 +3,7 @@ $issuer = Join-Path $PSScriptRoot 'Issue-License.ps1'
 $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $source = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'license.cs' | Where-Object { $_.Directory.Name -eq 'CustomClasses' })
 if ($source.Count -ne 1) { throw 'Could not find the single app license source.' }
-Add-Type -Path $source[0].FullName
+Add-Type -Path $source[0].FullName -ReferencedAssemblies @('System.dll', 'System.Xml.dll')
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 $null = New-Item -ItemType Directory -Path $tmp
 $private = Join-Path $tmp 'private.xml'
