@@ -12,6 +12,10 @@ namespace LMSMYBUSINESS.Models
     {
         public void OnAuthorization(AuthorizationContext filterContext)
         {
+            // The sealed owner controller performs its own independent authorization.
+            if (filterContext.Controller.GetType() == typeof(MYBUSINESS.Controllers.SubscriptionAdminController))
+                return;
+
             var context = filterContext.HttpContext;
             if (!HasActiveLicense(context))
             {

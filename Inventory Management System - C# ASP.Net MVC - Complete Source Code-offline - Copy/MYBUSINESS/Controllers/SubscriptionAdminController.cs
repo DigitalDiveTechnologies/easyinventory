@@ -1,46 +1,124 @@
 using System;
 using System.Configuration;
 using System.IO;
+using System.Security.Cryptography;
 using System.Web;
 using System.Web.Mvc;
+using System.Web.Security;
 using MYBUSINESS.CustomClasses;
-using MYBUSINESS.Models;
 
 namespace MYBUSINESS.Controllers
 {
     public sealed class SubscriptionAdminController : Controller
     {
+        private const string CookieName = "InventoryOwnerPortal";
+        private const string CookiePurpose = "DigitalDive.Inventory.OwnerPortal.v1";
+
+        [HttpGet]
+        public ActionResult Login()
+        {
+            NoStore();
+            var config = Configuration();
+            if (config == null) return HttpNotFound();
+            if (HasOwnerCookie(config)) return RedirectToAction("Index");
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult Login(string username, string password)
+        {
+            NoStore();
+            var config = Configuration();
+            if (config == null) return HttpNotFound();
+
+            if (OwnerPortalRateLimit.TryReserve(Request.UserHostAddress, DateTime.UtcNow)
+                && config.Verify(username, password))
+            {
+                var ticket = MachineKey.Protect(BitConverter.GetBytes(DateTime.UtcNow.AddMinutes(20).Ticks),
+                    CookiePurpose, config.Revision);
+                SetCookie(HttpServerUtility.UrlTokenEncode(ticket), DateTime.UtcNow.AddMinutes(20));
+                return RedirectToAction("Index");
+            }
+
+            ViewBag.Error = "Sign-in failed. Check your credentials or try again later.";
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult Logout()
+        {
+            NoStore();
+            var config = Configuration();
+            if (config == null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+            SetCookie("", DateTime.UtcNow.AddDays(-1));
+            return RedirectToAction("Login");
+        }
+
         [HttpGet]
         public ActionResult Index()
         {
-            var settings = ConfigurationManager.AppSettings;
-            var employee = Session == null ? null : Session["CurrentUser"] as Employee;
-
-            // Owner portal is opt-in and must not be enabled on customer instances.
-            bool isCustomer = settings["Inventory.LicensingMode"] != null
-                || settings["Inventory.CustomerId"] != null
-                || settings["Inventory.LicensePublicKey"] != null;
-            if (!OwnerPortalAccess.Allows(Request.IsSecureConnection, settings["Inventory.OperatorPortalEnabled"],
-                isCustomer, settings["Inventory.OperatorOwnerEmployeeId"], employee == null ? (int?)null : employee.Id))
-                return HttpNotFound();
-
-            Response.Cache.SetCacheability(HttpCacheability.NoCache);
-            Response.Cache.SetNoStore();
-            Response.Headers["X-Frame-Options"] = "DENY";
-            Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
-
-            string publicKey = settings["Inventory.OperatorRegistryPublicKey"];
-            if (String.IsNullOrWhiteSpace(publicKey))
-                return Unavailable();
+            NoStore();
+            var config = Configuration();
+            if (config == null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
 
             try
             {
                 var registry = SubscriptionRegistry.Load(Server.MapPath("~/App_Data/InventorySubscriptions"),
-                    publicKey, DateTimeOffset.UtcNow);
+                    config.RegistryPublicKey, DateTimeOffset.UtcNow);
                 return View(registry);
             }
             catch (IOException) { return Unavailable(); }
             catch (UnauthorizedAccessException) { return Unavailable(); }
+        }
+
+        private OwnerPortalCredentials Configuration()
+        {
+            var settings = ConfigurationManager.AppSettings;
+            if (!Request.IsSecureConnection || settings["Inventory.LicensingMode"] != null
+                || settings["Inventory.CustomerId"] != null || settings["Inventory.LicensePublicKey"] != null)
+                return null;
+            return OwnerPortalCredentials.Load(Server.MapPath("~/App_Data/InventoryOwnerPortal.json"));
+        }
+
+        private bool HasOwnerCookie(OwnerPortalCredentials config)
+        {
+            var cookie = Request.Cookies[CookieName];
+            if (cookie == null || String.IsNullOrEmpty(cookie.Value) || cookie.Value.Length > 1024)
+                return false;
+            try
+            {
+                var bytes = HttpServerUtility.UrlTokenDecode(cookie.Value);
+                if (bytes == null) return false;
+                var ticket = MachineKey.Unprotect(bytes, CookiePurpose, config.Revision);
+                return ticket != null && ticket.Length == sizeof(long) && BitConverter.ToInt64(ticket, 0) > DateTime.UtcNow.Ticks;
+            }
+            catch (CryptographicException) { return false; }
+            catch (ArgumentException) { return false; }
+            catch (FormatException) { return false; }
+        }
+
+        private void SetCookie(string value, DateTime expires)
+        {
+            Response.Cookies.Set(new HttpCookie(CookieName, value)
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = Url.Content("~/SubscriptionAdmin"),
+                Expires = expires
+            });
+        }
+
+        private void NoStore()
+        {
+            Response.Cache.SetCacheability(HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
+            Response.Headers["X-Frame-Options"] = "DENY";
+            Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         }
 
         private ActionResult Unavailable()
