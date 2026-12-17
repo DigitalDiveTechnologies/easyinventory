@@ -1,0 +1,20 @@
+name: Inventory license tests
+on:
+  push:
+    branches: [feature/inventory-customer-licenses]
+  pull_request:
+    paths:
+      - '**/CustomClasses/license.cs'
+      - '**/CustomClasses/LMSFilter.cs'
+      - 'tools/inventory-licensing/**'
+      - '.github/workflows/inventory-license-tests.yml'
+permissions:
+  contents: read
+jobs:
+  signed-license:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test issued licenses with Windows PowerShell
+        shell: powershell
+        run: ./tools/inventory-licensing/Test-License.ps1
