@@ -1,0 +1,227 @@
+name: Package private Inventory owner app (no deploy)
+on:
+  push:
+    branches: [ci/inventory-owner-package-ae9fa6e]
+permissions:
+  contents: read
+
+jobs:
+  build-owner-package:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ae9fa6e8c103701902c607234bdfb3b7ab0c48b9
+
+      - name: Restore and publish Release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne 'ae9fa6e8c103701902c607234bdfb3b7ab0c48b9') { throw 'Unexpected source revision.' }
+
+          $project = @(Get-ChildItem -Recurse -Filter MYBUSINESS.csproj -File)
+          if ($project.Count -ne 1) { throw "Expected exactly one MYBUSINESS.csproj, found $($project.Count)." }
+          $project = $project[0]
+          $projectDir = $project.Directory.FullName
+
+          # The committed obj/ tree contains another machine's absolute paths
+          # (FileListAbsolute.txt, _WPPLastBuildInfo.txt). Publishing against
+          # that cache fails or points at the old local publish folder.
+          foreach ($stale in @('obj', 'bin')) {
+            $path = Join-Path $projectDir $stale
+            if (Test-Path -LiteralPath $path) {
+              Remove-Item -LiteralPath $path -Recurse -Force
+            }
+          }
+
+          $packages = Join-Path $project.Directory.Parent.FullName 'packages'
+          nuget restore (Join-Path $projectDir 'packages.config') -PackagesDirectory $packages -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed.' }
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found.' }
+          $webTargets = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\Microsoft\VisualStudio\v*\WebApplications\Microsoft.WebApplication.targets' | Select-Object -First 1
+          if (-not $webTargets) { throw 'Microsoft.WebApplication.targets was not found on this runner.' }
+          $installVersion = & $vswhere -latest -requires Microsoft.Component.MSBuild -property installationVersion | Select-Object -First 1
+          $vsMajor = ($installVersion -split '\.')[0]
+          if ($vsMajor -notmatch '^\d+$') { throw "Could not read the Visual Studio version from '$installVersion'." }
+          $vsVersion = "$vsMajor.0"
+          Write-Output "MSBuild: $msbuild"
+          Write-Output "Web targets: $webTargets"
+          Write-Output "VisualStudioVersion: $vsVersion"
+
+          $publish = Join-Path $env:RUNNER_TEMP 'inventory-publish'
+          if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
+          New-Item -ItemType Directory -Path $publish -Force | Out-Null
+          $publishUrl = $publish.TrimEnd('\') + '\'
+
+          # The csproj lists content that was never committed (App_Data\bmsFresh_log.ldf
+          # and a large amount of bower/bootstrap source). The web publish copy fails
+          # on the first missing file. Drop those items before the copy; files that
+          # exist are still published.
+          $dropMissing = Join-Path $env:RUNNER_TEMP 'DropMissingPublishFiles.targets'
+          @'
+          <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+            <Target Name="DropMissingPublishFiles" BeforeTargets="BeforeBuild">
+              <ItemGroup>
+                <_MissingContent Include="@(Content)" Condition="!Exists('%(FullPath)')" />
+                <_MissingNone Include="@(None)" Condition="!Exists('%(FullPath)')" />
+                <Content Remove="@(_MissingContent)" />
+                <None Remove="@(_MissingNone)" />
+              </ItemGroup>
+              <Message Importance="high" Text="Skipped Content and None items that are not on disk, then published the files that exist." />
+            </Target>
+          </Project>
+          '@ | Set-Content -LiteralPath $dropMissing -Encoding UTF8
+
+          & $msbuild $project.FullName `
+            /m `
+            /t:Rebuild `
+            /p:Configuration=Release `
+            /p:Platform=AnyCPU `
+            /p:VisualStudioVersion=$vsVersion `
+            /p:DeployOnBuild=true `
+            /p:PublishProfile=ReleaseFileSystem `
+            /p:WebPublishMethod=FileSystem `
+            /p:PublishDir=$publishUrl `
+            /p:publishUrl=$publishUrl `
+            /p:DeleteExistingFiles=false `
+            /p:ExcludeApp_Data=true `
+            /p:PrecompileBeforePublish=false `
+            /p:MvcBuildViews=false `
+            /p:AutoParameterizationWebConfigConnectionStrings=false `
+            /p:TransformWebConfigEnabled=false `
+            /p:CustomAfterMicrosoftCommonTargets=$dropMissing `
+            /nologo `
+            /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Release publish failed.' }
+
+          $publishedDll = Join-Path $publish 'bin\MYBUSINESS.dll'
+          if (-not (Test-Path -LiteralPath $publishedDll)) {
+            Write-Output 'Publish folder does not contain bin\MYBUSINESS.dll. MYBUSINESS.dll files under the project:'
+            Get-ChildItem -LiteralPath $projectDir -Recurse -Filter MYBUSINESS.dll -File |
+              ForEach-Object { Write-Output $_.FullName }
+            throw 'Release publish did not write bin\MYBUSINESS.dll to the publish folder.'
+          }
+
+          function Remove-PayloadPath([string]$Relative) {
+            $path = Join-Path $publish $Relative
+            if (Test-Path -LiteralPath $path) {
+              Remove-Item -LiteralPath $path -Recurse -Force
+              Write-Output "Removed from payload: $Relative"
+            }
+          }
+
+          $rootConfig = Join-Path $publish 'Web.config'
+          if (-not (Test-Path -LiteralPath $rootConfig)) {
+            throw 'Publish did not produce a root Web.config to strip. Refusing to upload an unexpected layout.'
+          }
+          $rootText = Get-Content -LiteralPath $rootConfig -Raw
+          if ($rootText -notmatch 'connectionStrings') {
+            throw 'Published root Web.config has no connectionStrings section. Refusing to continue.'
+          }
+          if ($rootText -notmatch 'LocalDB') {
+            throw 'Published root Web.config is not the repo LocalDB file. Refusing to continue.'
+          }
+          Remove-Item -LiteralPath $rootConfig -Force
+
+          foreach ($relative in @(
+              'Web.Debug.config', 'Web.Release.config', 'Web.Debug.Config', 'Web.Release.Config',
+              'App_Data', 'Uploads', 'Upload', 'uploads', 'UploadedFiles', 'UserFiles', 'Attachments',
+              'Logs', 'Log', 'logs', 'log', 'LogFiles', 'ElmahLogs',
+              'ConnectToDB.exe', 'BusinessApp.url', 'obj'
+            )) {
+            Remove-PayloadPath $relative
+          }
+
+          Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in @('.mdf', '.ldf') } |
+            ForEach-Object {
+              Write-Output "Removed database file from payload: $($_.FullName.Substring($publish.Length))"
+              Remove-Item -LiteralPath $_.FullName -Force
+            }
+
+          Get-ChildItem -LiteralPath $publish -Recurse -Filter Web.config -File | ForEach-Object {
+            $relative = $_.FullName.Substring($publish.Length).TrimStart('\')
+            if ($relative -ieq 'Views\Web.config') { return }
+            Write-Output "Removed nested Web.config from payload: $relative"
+            Remove-Item -LiteralPath $_.FullName -Force
+          }
+
+          Get-ChildItem -LiteralPath $publish -Recurse -Filter *.dll.config -File | ForEach-Object {
+            $text = Get-Content -LiteralPath $_.FullName -Raw -ErrorAction SilentlyContinue
+            if ($text -match 'connectionString') {
+              Write-Output "Removed connection-string config from payload: $($_.Name)"
+              Remove-Item -LiteralPath $_.FullName -Force
+            }
+          }
+
+          $required = @(
+            'bin\MYBUSINESS.dll',
+            'Views\Web.config',
+            'Global.asax',
+            'Content',
+            'Scripts'
+          )
+          foreach ($relative in $required) {
+            if (-not (Test-Path -LiteralPath (Join-Path $publish $relative))) {
+              throw "Publish payload is missing $relative."
+            }
+          }
+
+          $viewsConfig = Get-Content -LiteralPath (Join-Path $publish 'Views\Web.config') -Raw
+          if ($viewsConfig -match 'connectionString') {
+            throw 'Views/Web.config contains a connection string. Refusing to upload it.'
+          }
+          if ($viewsConfig -notmatch 'BlockViewHandler') {
+            throw 'Views/Web.config is missing BlockViewHandler.'
+          }
+          if ($viewsConfig -notmatch 'MvcWebRazorHostFactory') {
+            throw 'Views/Web.config is missing the MVC Razor host factory.'
+          }
+
+          $assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $publish 'bin\MYBUSINESS.dll'))
+          if ($assembly.Name -ne 'MYBUSINESS') { throw 'Unexpected assembly name in the publish payload.' }
+
+          $fonts = @(Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in @('.eot', '.ttf', '.woff', '.woff2') })
+          if ($fonts.Count -lt 1) { throw 'Publish payload contains no font files.' }
+
+          foreach ($forbidden in @('Web.config', 'App_Data')) {
+            if (Test-Path -LiteralPath (Join-Path $publish $forbidden)) {
+              throw "Payload still contains $forbidden."
+            }
+          }
+          $databaseFiles = @(Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in @('.mdf', '.ldf') })
+          if ($databaseFiles.Count -gt 0) { throw 'Payload still contains a database file.' }
+
+          $fileCount = @(Get-ChildItem -LiteralPath $publish -Recurse -File).Count
+          Write-Output "Publish payload: $fileCount files."
+          Write-Output 'Top-level entries:'
+          Get-ChildItem -LiteralPath $publish | ForEach-Object { Write-Output ("  " + $_.Name) }
+          Write-Output 'Included Views/Web.config (Razor setup and BlockViewHandler only; no connection string).'
+          Write-Output 'Excluded from upload: root Web.config, App_Data, *.mdf, *.ldf, upload folders, log folders.'
+
+          foreach ($requiredOwnerFile in @('Views\SubscriptionAdmin\Index.cshtml', 'Views\UserManagement\Login.cshtml')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $publish $requiredOwnerFile))) { throw "Missing $requiredOwnerFile" }
+          }
+          $blockedExtensions = @('.pem', '.key', '.pfx', '.p12', '.snk', '.license', '.bak', '.sqlite', '.db', '.sql')
+          Get-ChildItem -LiteralPath $publish -Recurse -File |
+            Where-Object { $_.Extension -in $blockedExtensions } |
+            Remove-Item -Force -ErrorAction Stop
+          $manifest = @('Source commit: ae9fa6e8c103701902c607234bdfb3b7ab0c48b9', 'Windows Release filesystem publish; root Web.config and data absent.')
+          $manifest += @(Get-ChildItem -LiteralPath $publish -Recurse -File | Sort-Object FullName | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash, $_.FullName.Substring($publish.Length + 1)
+          })
+          $manifest | Set-Content (Join-Path $publish 'BUILD-MANIFEST.txt')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-owner-publish-ae9fa6e
+          path: ${{ runner.temp }}/inventory-publish/
+          if-no-files-found: error
+          retention-days: 7
