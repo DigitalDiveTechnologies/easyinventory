@@ -5,19 +5,39 @@ using System.Text;
 
 namespace MYBUSINESS.CustomClasses
 {
+    public sealed class LicenseTerm
+    {
+        public LicenseTerm(string customerId, DateTimeOffset startsUtc, DateTimeOffset expiresUtc)
+        {
+            CustomerId = customerId;
+            StartsUtc = startsUtc;
+            ExpiresUtc = expiresUtc;
+        }
+        public string CustomerId { get; private set; }
+        public DateTimeOffset StartsUtc { get; private set; }
+        public DateTimeOffset ExpiresUtc { get; private set; }
+        public bool IsActive(DateTimeOffset instant) { return StartsUtc <= instant && instant < ExpiresUtc; }
+    }
+
     // Two base64 fields: UTF-8 claims and their RSA/SHA-256 signature.
     public static class License
     {
         public static bool IsActive(string token, string customerId, string publicKeyXml, DateTimeOffset now)
         {
+            var term = ReadVerifiedTerm(token, customerId, publicKeyXml);
+            return term != null && term.IsActive(now);
+        }
+
+        public static LicenseTerm ReadVerifiedTerm(string token, string customerId, string publicKeyXml)
+        {
             if (String.IsNullOrWhiteSpace(token) || token.Length > 8192
                 || String.IsNullOrWhiteSpace(customerId) || String.IsNullOrWhiteSpace(publicKeyXml))
-                return false;
+                return null;
 
             try
             {
                 string[] parts = token.Trim().Split('.');
-                if (parts.Length != 2) return false;
+                if (parts.Length != 2) return null;
                 byte[] claims = Convert.FromBase64String(parts[0]);
                 byte[] signature = Convert.FromBase64String(parts[1]);
 
@@ -27,7 +47,7 @@ namespace MYBUSINESS.CustomClasses
                     rsa.FromXmlString(publicKeyXml);
                     if (!rsa.PublicOnly || rsa.KeySize < 2048
                         || !rsa.VerifyData(claims, CryptoConfig.MapNameToOID("SHA256"), signature))
-                        return false;
+                        return null;
                 }
 
                 string[] fields = new UTF8Encoding(false, true).GetString(claims).Split('|');
@@ -36,15 +56,16 @@ namespace MYBUSINESS.CustomClasses
                     || !String.Equals(fields[1], customerId, StringComparison.Ordinal)
                     || !Int64.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out starts)
                     || !Int64.TryParse(fields[3], NumberStyles.None, CultureInfo.InvariantCulture, out expires))
-                    return false;
+                    return null;
 
-                long instant = now.ToUnixTimeSeconds();
-                return starts <= instant && instant < expires;
+                if (expires <= starts) return null;
+                return new LicenseTerm(customerId, DateTimeOffset.FromUnixTimeSeconds(starts),
+                    DateTimeOffset.FromUnixTimeSeconds(expires));
             }
-            catch (FormatException) { return false; }
-            catch (ArgumentException) { return false; }
-            catch (CryptographicException) { return false; }
-            catch (System.Xml.XmlException) { return false; }
+            catch (FormatException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (CryptographicException) { return null; }
+            catch (System.Xml.XmlException) { return null; }
         }
     }
 }

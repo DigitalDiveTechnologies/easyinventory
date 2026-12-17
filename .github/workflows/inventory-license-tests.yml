@@ -1,7 +1,7 @@
 name: Inventory license tests
 on:
   push:
-    branches: [feature/inventory-customer-licenses]
+    branches: [feature/inventory-customer-licenses, feature/inventory-owner-portal]
   pull_request:
     paths:
       - '**/CustomClasses/license.cs'
@@ -19,6 +19,9 @@ jobs:
         shell: powershell
         run: ./tools/inventory-licensing/Test-License.ps1
 
+      - name: Verify owner subscription totals
+        shell: powershell
+        run: ./tools/inventory-licensing/Test-SubscriptionRegistry.ps1
   app-build:
     runs-on: windows-latest
     steps:
