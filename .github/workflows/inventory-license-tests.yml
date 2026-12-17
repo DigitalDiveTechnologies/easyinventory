@@ -18,3 +18,19 @@ jobs:
       - name: Test issued licenses with Windows PowerShell
         shell: powershell
         run: ./tools/inventory-licensing/Test-License.ps1
+
+  app-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: NuGet/setup-nuget@v2
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore and compile Inventory
+        shell: powershell
+        run: |
+          $solution = Get-ChildItem -Recurse -File -Filter MYBUSINESS.sln | Select-Object -First 1
+          if (-not $solution) { throw 'Inventory solution not found.' }
+          nuget restore $solution.FullName -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild $solution.FullName /m /p:Configuration=Release /p:MvcBuildViews=false
+          exit $LASTEXITCODE
