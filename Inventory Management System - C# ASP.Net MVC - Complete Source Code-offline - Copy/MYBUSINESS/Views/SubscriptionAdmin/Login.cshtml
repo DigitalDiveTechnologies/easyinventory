@@ -1,0 +1,37 @@
+@{ Layout = null; }
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Owner portal sign-in | Digital Dive Inventory</title>
+    <style>
+        *{box-sizing:border-box}body{margin:0;background:#f3f6f9;color:#142338;font:16px/1.5 system-ui,sans-serif}
+        main{width:min(92%,28rem);margin:10vh auto;padding:2rem;background:white;border:1px solid #d8e2ec;border-radius:.75rem}
+        h1{font-size:1.6rem;margin:0}p{margin:0 0 1.25rem}label{display:block;margin:.8rem 0 .25rem;font-weight:650}
+        input,button{width:100%;padding:.65rem;font:inherit;border:1px solid #8295a9;border-radius:.4rem}
+        button{margin-top:1.25rem;background:#16304a;color:white;border-color:#16304a}
+        :focus-visible{outline:3px solid #518ee9;outline-offset:2px}.error{color:#801c26}
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Owner portal sign-in</h1>
+        <p>Digital Dive Inventory</p>
+        @if (ViewBag.Error != null)
+        {
+            <p class="error" role="alert">@ViewBag.Error</p>
+        }
+        @using (Html.BeginForm("Login", "SubscriptionAdmin", FormMethod.Post))
+        {
+            @Html.AntiForgeryToken()
+            <label for="username">Owner username</label>
+            <input id="username" name="username" autocomplete="username" maxlength="128" required />
+            <label for="password">Owner password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required />
+            <button type="submit">Sign in</button>
+        }
+    </main>
+</body>
+</html>

@@ -250,6 +250,7 @@
     <Compile Include="CustomClasses\license.cs" />
     <Compile Include="CustomClasses\LMSFilter.cs" />
     <Compile Include="CustomClasses\SubscriptionRegistry.cs" />
+    <Compile Include="CustomClasses\OwnerPortalCredentials.cs" />
     <Compile Include="CustomClasses\MetaDataClasses\Payment_Metadata.cs" />
     <Compile Include="CustomClasses\MySaleType.cs" />
     <Compile Include="CustomClasses\Encryption.cs" />
@@ -3000,6 +3001,7 @@
     </Content>
     <Content Include="Views\Home\Dashboard.cshtml" />
     <Content Include="Views\SubscriptionAdmin\Index.cshtml" />
+    <Content Include="Views\SubscriptionAdmin\Login.cshtml" />
     <Content Include="Views\Customers\Edit1.cshtml" />
     <Content Include="Views\Customers\Create1.cshtml" />
     <Content Include="Views\Employees\Create.cshtml" />

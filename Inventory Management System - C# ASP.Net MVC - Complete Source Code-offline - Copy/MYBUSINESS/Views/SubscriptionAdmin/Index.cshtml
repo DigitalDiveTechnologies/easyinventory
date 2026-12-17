@@ -24,6 +24,11 @@
     <header>Digital Dive Inventory · Private owner portal</header>
     <main>
         <h1>Customer subscriptions</h1>
+        @using (Html.BeginForm("Logout", "SubscriptionAdmin", FormMethod.Post))
+        {
+            @Html.AntiForgeryToken()
+            <button type="submit">Sign out</button>
+        }
         <p class="muted">As of @Model.CheckedUtc.ToString("dd MMM yyyy, HH:mm") UTC · Counts reflect signed licenses recorded in the registry.</p>
         <section class="cards" aria-label="Subscription totals">
             <div class="card primary">Active customers<strong>@Model.ActiveCount</strong></div>
