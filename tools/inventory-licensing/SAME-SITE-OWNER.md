@@ -1,0 +1,11 @@
+# Owner account on the existing Inventory site
+
+The separate owner sign-in is at `/SubscriptionAdmin/Login`; the normal Employee login does not authorize the owner dashboard. The owner settings are stored in protected App_Data, not in Git, not in the public web root configuration, and not in the regular Employee table.
+
+1. Keep the RSA issuer's private key outside the repo and website, in a restricted operator folder. If no issuer key exists, run `Issue-License.ps1 -GenerateKey` with public and private paths outside the repo.
+2. On a trusted Windows computer signed into GitHub CLI as a repository admin, run `Set-OwnerConfig.ps1 -OwnerUsername <your-owner-id> -RegistryPublicKeyPath <issuer-public-key.xml>`. Choose a unique password. The password prompt is hidden. The script uploads only the salted verifier and public key as the GitHub Actions secret, never the password or the issuer's private key.
+3. After both the separate-login code and this workflow are merged and the regular application deploy succeeds, run the **Inventory owner configuration** workflow on main. It uses the existing scoped FTPS secret, verifies certificate and destination, checks that IIS denies App_Data, creates the private registry directory, writes just the owner configuration, and verifies its bytes. No SmarterASP control-panel login or root Web.config change is needed for this existing site.
+4. Visit `https://digitaldivetech-001-site6.gtempurl.com/SubscriptionAdmin/Login`, sign in with the new owner password, check the count, sign out again, and confirm the normal Inventory account alone cannot enter the owner portal. Do not send owner credentials or private keys in chat or put them in Git.
+5. Store signed customer licenses as `App_Data/InventorySubscriptions/<customer-id>.license` on the operator instance only. A newly created empty registry correctly shows zero recorded subscriptions. Repeat steps 2–4 to change the owner password; it invalidates existing owner sessions.
+
+Manual alternative: put the identical verifier JSON at `App_Data/InventoryOwnerPortal.json` inside the scoped Inventory FTPS root, and create the registry folder. Do not use unencrypted FTP or the root hosting account.
