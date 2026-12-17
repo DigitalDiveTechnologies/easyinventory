@@ -2792,6 +2792,7 @@
     <Content Include="Content\custom\customer.js" />
     <Content Include="Content\custom\icon.css" />
     <Content Include="Content\custom\treeView.css" />
+    <Content Include="Content\custom\inventory-ui.css" />
     <Content Include="Content\Site.css" />
     <Content Include="Content\Site1.css" />
     <Content Include="Content\themes\base\accordion.css" />

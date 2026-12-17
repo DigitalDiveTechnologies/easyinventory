@@ -7,7 +7,7 @@
 
 
     <!-- Tell the browser to be responsive to screen width -->
-    <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
+    <meta content="width=device-width, initial-scale=1" name="viewport">
     @Styles.Render("~/Content/css")
 
     @*@Scripts.Render("~/bundles/jquery")*@
@@ -105,14 +105,15 @@
 
 
 
+    <link href="@Url.Content("~/Content/custom/inventory-ui.css")" rel="stylesheet" />
 </head>
-<body class="hold-transition skin-blue sidebar-mini">
+<body class="hold-transition skin-blue sidebar-mini inventory-ui">
     <div class="wrapper">
         <header class="main-header">
             <!-- Logo -->
             <a href="#" class="logo">
                 <!-- mini logo for sidebar mini 50x50 pixels -->
-                <span class="logo-mini"><b></b></span>
+                <span class="logo-mini"><b>SO</b></span>
                 <!-- logo for regular state and mobile devices -->
                 <span class="logo-lg"><b>BiznisHike </b>ShopON</span>
             </a>
