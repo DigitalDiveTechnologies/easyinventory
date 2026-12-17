@@ -1,0 +1,60 @@
+@model MYBUSINESS.CustomClasses.SubscriptionRegistry
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Inventory subscriptions | Owner portal</title>
+    <style>
+        :root{color-scheme:light;font:16px/1.5 system-ui,sans-serif;color:#142338;background:#f3f6f9}
+        *{box-sizing:border-box}body{margin:0}header{background:#16304a;color:#fff;padding:1rem 5vw}
+        main{max-width:1050px;margin:auto;padding:2rem 1.25rem}h1{margin:0;font-size:clamp(1.75rem,4vw,2.5rem)}
+        p{margin:.4rem 0 1.2rem}.muted{color:#465b70}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1rem;margin:1rem 0 2rem}
+        .card,.tablebox{background:#fff;border:1px solid #d8e2ec;border-radius:.75rem;padding:1rem}
+        .card strong{display:block;font-size:2rem;line-height:1.15}.primary{border-color:#3b8075;background:#eaf7f4}
+        .tablebox{overflow:auto}h2{font-size:1.2rem;margin:0 0 .75rem}table{width:100%;min-width:30rem;border-collapse:collapse;text-align:left}
+        td,th{padding:.75rem;border-bottom:1px solid #e2e8ef}th{color:#354b62}.status{border-radius:1rem;padding:.25rem .6rem;background:#edf1f5;display:inline-block;font-size:.9rem}.status.active{background:#d8f1e8;color:#114943}.notice{padding:.7rem;background:#fff2cb;border-radius:.5rem}
+    </style>
+</head>
+<body>
+    <header>Digital Dive Inventory · Private owner portal</header>
+    <main>
+        <h1>Customer subscriptions</h1>
+        <p class="muted">As of @Model.CheckedUtc.ToString("dd MMM yyyy, HH:mm") UTC · Counts reflect signed licenses recorded in the registry.</p>
+        <section class="cards" aria-label="Subscription totals">
+            <div class="card primary">Active customers<strong>@Model.ActiveCount</strong></div>
+            <div class="card">Expired<strong>@Model.ExpiredCount</strong></div>
+            <div class="card">Scheduled<strong>@Model.UpcomingCount</strong></div>
+            <div class="card">Total recorded<strong>@Model.Terms.Count</strong></div>
+        </section>
+        @if (Model.SkippedCount > 0)
+        {
+            <p class="notice">@Model.SkippedCount registry file(s) could not be verified and were not counted.</p>
+        }
+        <section class="tablebox">
+            <h2>Customer licenses</h2>
+            @if (Model.Terms.Count == 0)
+            {
+                <p class="muted">No verified customer subscriptions are recorded yet.</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th scope="col">Customer ID</th><th scope="col">Status</th><th scope="col">Starts (UTC)</th><th scope="col">Expires (UTC)</th></tr></thead>
+                    <tbody>
+                    @foreach (var term in Model.Terms)
+                    {
+                        var status = term.IsActive(Model.CheckedUtc) ? "Active" : term.StartsUtc > Model.CheckedUtc ? "Scheduled" : "Expired";
+                        <tr><td>@term.CustomerId</td><td><span class="status @status.ToLowerInvariant()">@status</span></td><td>@term.StartsUtc.ToString("dd MMM yyyy")</td><td>@term.ExpiresUtc.ToString("dd MMM yyyy, HH:mm")</td></tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </main>
+</body>
+</html>
