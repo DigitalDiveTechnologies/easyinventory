@@ -1,71 +1,73 @@
-using MYBUSINESS.Models;
+using MYBUSINESS.CustomClasses;
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Configuration;
+using System.IO;
 using System.Web;
 using System.Web.Mvc;
 using System.Web.Routing;
 
 namespace LMSMYBUSINESS.Models
 {
-    public class LMSFilter : ActionFilterAttribute
+    public sealed class LMSFilter : FilterAttribute, IAuthorizationFilter
     {
-        private BusinessContext db = new BusinessContext();
-        public override void OnActionExecuting(ActionExecutingContext filterContext)
+        public void OnAuthorization(AuthorizationContext filterContext)
         {
-            string CurrentController = HttpContext.Current.Request.RequestContext.RouteData.Values["Controller"].ToString();
-            string CurrentAction = HttpContext.Current.Request.RequestContext.RouteData.Values["Action"].ToString();
-
-            if (HttpContext.Current.Session["CurrentUser"] != null)
+            var context = filterContext.HttpContext;
+            if (!HasActiveLicense(context))
             {
-                //Employee emp = (Employee)HttpContext.Current.Session["CurrentUser"];
-                //when all rights will enter in database. then this function will work correctly 
-
-
-
-                //Right rt = db.Rights.FirstOrDefault(r => r.EmployeeId == emp.Id && r.Controller == CurrentController && r.Action == CurrentAction && r.Allowed == true);
-
-                //if (rt == null && CurrentController != "NotAllowed")
-                //{
-                //    filterContext.Result = new RedirectToRouteResult(new RouteValueDictionary { { "controller", "NotAllowed" }, { "action", "UnAuthorized" } });
-                //    //////base.OnActionExecuting(filterContext);
-                //}
-
-                return;
-            }
-            if (string.Equals(CurrentController, "Account", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-            if (HttpContext.Current.Session["CurrentUser"] == null && CurrentController == "UserManagement" && CurrentAction == "Login")
-            {
-                //Let things happend automatically.
-                //return;
-                //filterContext.Result = new RedirectToRouteResult(new RouteValueDictionary { { "controller", "UserManagement" }, { "action", "Login" } });
-                return;
-            }
-            if (HttpContext.Current.Session["CurrentUser"] == null || CurrentController == "UserManagement" && CurrentAction == "Login")
-            {
-                //Let things happend automatically.
-                //return;
-                filterContext.Result = new RedirectToRouteResult(new RouteValueDictionary { { "controller", "UserManagement" }, { "action", "Login" } });
+                context.Response.StatusCode = 403;
+                context.Response.TrySkipIisCustomErrors = true;
+                context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+                context.Response.Cache.SetNoStore();
+                filterContext.Result = new ContentResult
+                {
+                    Content = "Inventory access is unavailable. Contact Digital Dive to check or renew your subscription.",
+                    ContentType = "text/plain"
+                };
                 return;
             }
 
+            var route = filterContext.RouteData.Values;
+            var controller = Convert.ToString(route["controller"]);
+            var action = Convert.ToString(route["action"]);
 
-            //if (CurrentController == "NotAllowed" && CurrentAction == "UnAuthorized")
-            //{
-            //    //base.OnActionExecuting(filterContext);
-            //}
+            if (context.Session != null && context.Session["CurrentUser"] != null)
+                return;
+            if (String.Equals(controller, "Account", StringComparison.OrdinalIgnoreCase))
+                return;
+            if (String.Equals(controller, "UserManagement", StringComparison.OrdinalIgnoreCase)
+                && String.Equals(action, "Login", StringComparison.OrdinalIgnoreCase))
+                return;
 
-            //else
-            //{
-            //    filterContext.Result = new RedirectToRouteResult(new RouteValueDictionary { { "controller", "NotAllowed" }, { "action", "UnAuthorized" } });
-            //    //base.OnActionExecuting(filterContext);
-            //}
-
-
+            filterContext.Result = new RedirectToRouteResult(new RouteValueDictionary
+            {
+                { "controller", "UserManagement" }, { "action", "Login" }
+            });
         }
 
+        private static bool HasActiveLicense(HttpContextBase context)
+        {
+            var settings = ConfigurationManager.AppSettings;
+            string mode = settings["Inventory.LicensingMode"];
+            string customer = settings["Inventory.CustomerId"];
+            string publicKey = settings["Inventory.LicensePublicKey"];
+            // Only an entirely unconfigured legacy install remains unchanged.
+            if (mode == null && customer == null && publicKey == null) return true;
+            if (!String.Equals(mode, "Required", StringComparison.Ordinal)) return false;
+
+            try
+            {
+                string path = context.Server.MapPath("~/App_Data/inventory-license.txt");
+                using (var reader = new StreamReader(path))
+                {
+                    // Read at most one character beyond the supported token size.
+                    var buffer = new char[8193];
+                    int length = reader.ReadBlock(buffer, 0, buffer.Length);
+                    return License.IsActive(new String(buffer, 0, length), customer, publicKey, DateTimeOffset.UtcNow);
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
     }
 }
