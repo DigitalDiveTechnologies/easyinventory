@@ -1,0 +1,49 @@
+name: Build dev inventory patch
+on:
+  push:
+    branches: [ci/dev-inventory-build-950ca75]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 950ca75274468498cb3e432649c8e66625ffca31
+          persist-credentials: false
+      - name: Restore and build exact source commit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne '950ca75274468498cb3e432649c8e66625ffca31') { throw 'Wrong source revision' }
+          $project = @(Get-ChildItem -Recurse -Filter MYBUSINESS.csproj -File)
+          if ($project.Count -ne 1) { throw 'Expected exactly one project' }
+          $project = $project[0]
+          $packages = Join-Path $project.Directory.Parent.FullName 'packages'
+          nuget restore (Join-Path $project.Directory.FullName 'packages.config') -PackagesDirectory $packages -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed' }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          & $msbuild $project.FullName /m /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:DeployOnBuild=false /p:MvcBuildViews=false /nologo /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
+          $stage = Join-Path $env:RUNNER_TEMP 'inventory-dev-patch'
+          $files = @('bin\MYBUSINESS.dll', 'Views\Shared\PrintableInvoice.cshtml', 'Content\custom\customerSOSR.js', 'Content\custom\supplierPOPR.js')
+          foreach ($relative in $files) {
+            $target = Join-Path $stage $relative
+            New-Item -Type Directory -Path (Split-Path $target) -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $project.Directory.FullName $relative) -Destination $target -ErrorAction Stop
+          }
+          $assembly = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $stage 'bin\MYBUSINESS.dll'))
+          if ($assembly.Name -ne 'MYBUSINESS') { throw 'Unexpected assembly' }
+          $manifest = @("Source commit: 950ca75274468498cb3e432649c8e66625ffca31")
+          foreach ($relative in $files) { $manifest += ('{0}  {1}' -f (Get-FileHash (Join-Path $stage $relative) -Algorithm SHA256).Hash, $relative) }
+          $manifest | Set-Content (Join-Path $stage 'BUILD-MANIFEST.txt')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-dev-patch-950ca75
+          path: ${{ runner.temp }}/inventory-dev-patch/
+          if-no-files-found: error
+          retention-days: 3

@@ -37,7 +37,11 @@
 @*<script src="~/bower_components/datatables.net/js/jquery.dataTables.min.js"></script>*@
 @*<script src="~/bower_components/datatables.net-bs/js/dataTables.bootstrap.min.js"></script>*@
 
-<center><h2>Summary</h2></center>
+<header class="inventory-summary-heading noPrint">
+    <p class="inventory-summary-eyebrow">Inventory overview</p>
+    <h1>Summary</h1>
+    <p>Review orders, returns and profit for a date range.</p>
+</header>
 
 
 <input type="hidden" name="supplierId" id="supplierId" value="@ViewBag.SupplierId" />
@@ -49,7 +53,7 @@
         @Html.ActionLink("Create New Sale Order", "Create")
     </p>*@
 
-<form name="registration_form_Product" id='registration_form_Product' class="form-inline noPrint">
+<form name="registration_form_Product" id='registration_form_Product' class="form-inline noPrint inventory-summary-filters">
     <center>
         <div class="row">
             <input type="hidden" name="SaleOrder.CustomerId" id="idnCustomer" value="@ViewBag.CustomerId" />
@@ -62,14 +66,14 @@
 
             @*@Html.Label("Time", htmlAttributes: new { @class = "control-label col-md-2" })*@
 
-            @Html.Editor("startDate", new { htmlAttributes = new { @class = "form-control datepicker", @id = "datepickerStart", @placeholder = "Start date", @Value = ViewBag.StartDate } })
+            @Html.Editor("startDate", new { htmlAttributes = new { @class = "form-control datepicker", @id = "datepickerStart", @aria_label = "Start date", @placeholder = "Start date", @Value = ViewBag.StartDate } })
 
 
             @*@Html.Label("Time", htmlAttributes: new { @class = "control-label col-md-2" })*@
 
-            @Html.Editor("endDate", new { htmlAttributes = new { @class = "form-control datepicker", @id = "datepickerEnd", @placeholder = "End date", @Value = ViewBag.EndDate } })
+            @Html.Editor("endDate", new { htmlAttributes = new { @class = "form-control datepicker", @id = "datepickerEnd", @aria_label = "End date", @placeholder = "End date", @Value = ViewBag.EndDate } })
 
-            <input type="button" value="Go" id="btnSearch" class="btn btn-info add-new" />
+            <input type="button" value="Apply dates" id="btnSearch" class="btn btn-info add-new" />
 
             @*<input type="date" value="Search" id="btnSearch1" class="form-control " />*@
 

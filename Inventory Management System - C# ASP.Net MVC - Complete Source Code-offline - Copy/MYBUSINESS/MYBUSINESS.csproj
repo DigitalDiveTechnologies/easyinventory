@@ -235,6 +235,7 @@
     <Compile Include="Controllers\DepartmentsController.cs" />
     <Compile Include="Controllers\EmployeesController.cs" />
     <Compile Include="Controllers\HomeController.cs" />
+    <Compile Include="Controllers\SubscriptionAdminController.cs" />
     <Compile Include="Controllers\MyBusinessInfoesController.cs" />
     <Compile Include="Controllers\StockTransectionsController.cs" />
     <Compile Include="Controllers\LocationsController.cs" />
@@ -248,6 +249,7 @@
     <Compile Include="Controllers\UserManagementController.cs" />
     <Compile Include="CustomClasses\license.cs" />
     <Compile Include="CustomClasses\LMSFilter.cs" />
+    <Compile Include="CustomClasses\SubscriptionRegistry.cs" />
     <Compile Include="CustomClasses\MetaDataClasses\Payment_Metadata.cs" />
     <Compile Include="CustomClasses\MySaleType.cs" />
     <Compile Include="CustomClasses\Encryption.cs" />
@@ -2791,7 +2793,10 @@
     <Content Include="Content\custom\supplier.js" />
     <Content Include="Content\custom\customer.js" />
     <Content Include="Content\custom\icon.css" />
+    <Content Include="Content\custom\layout.css" />
+    <Content Include="Content\custom\login.css" />
     <Content Include="Content\custom\treeView.css" />
+    <Content Include="Content\custom\inventory-ui.css" />
     <Content Include="Content\Site.css" />
     <Content Include="Content\Site1.css" />
     <Content Include="Content\themes\base\accordion.css" />
@@ -2994,6 +2999,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Views\Home\Dashboard.cshtml" />
+    <Content Include="Views\SubscriptionAdmin\Index.cshtml" />
     <Content Include="Views\Customers\Edit1.cshtml" />
     <Content Include="Views\Customers\Create1.cshtml" />
     <Content Include="Views\Employees\Create.cshtml" />

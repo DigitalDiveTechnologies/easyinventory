@@ -14,6 +14,7 @@ on:
   push:
     branches:
       - main
+      - integrate/inventory-main
   workflow_dispatch:
 
 permissions:
@@ -238,13 +239,11 @@ jobs:
               { [WinSCP.SynchronizationMode]::Remote },
               { [WinSCP.SynchronizationCriteria]::Time },
               { [WinSCP.FtpSecure]::Explicit },
-              { [WinSCP.FtpSecure]::None },
               { [WinSCP.FtpMode]::Passive },
               { [WinSCP.TransferMode]::Binary },
               { [WinSCP.OverwriteMode]::Overwrite }
             )) { $null = & $probe }
           foreach ($member in @(
-              @{ Type = [WinSCP.SessionOptions]; Name = 'GiveUpSecurityAndAcceptAnyTlsHostCertificate' },
               @{ Type = [WinSCP.Session]; Name = 'ExecutablePath' },
               @{ Type = [WinSCP.SessionOptions]; Name = 'FtpSecure' },
               @{ Type = [WinSCP.SessionOptions]; Name = 'FtpMode' }
@@ -266,7 +265,8 @@ jobs:
           Add-GitHubEnv 'WINSCP_DLL' $winscpDll[0].FullName
           Add-GitHubEnv 'WINSCP_EXE' $winscpExe[0].FullName
 
-      - name: Deploy publish output over FTP
+      - name: Deploy publish output over verified FTPS
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
@@ -323,6 +323,10 @@ jobs:
             throw 'FTP_SERVER could not be read as a hostname. The live site was not changed.'
           }
 
+          if ($hostName -ine 'win8083.site4now.net' -or $port -ne 21 -or $env:FTP_USERNAME.Trim() -ine 'inventoryftp') {
+            throw 'Deployment requires the Inventory-only SmarterASP FTP account and configured host on port 21. No files were changed.'
+          }
+
           function Hide-Secrets([string]$Message) {
             if ([string]::IsNullOrEmpty($Message)) { return '' }
             foreach ($name in @('FTP_PASSWORD', 'FTP_USERNAME', 'FTP_SERVER')) {
@@ -350,17 +354,16 @@ jobs:
           }
           Add-Type -Path $env:WINSCP_DLL
 
-          function Connect-Ftp([WinSCP.FtpSecure]$Secure, [bool]$AcceptAnyCertificate) {
+          function Connect-InventoryFtps {
             $options = New-Object WinSCP.SessionOptions
             $options.Protocol = [WinSCP.Protocol]::Ftp
             $options.HostName = $hostName
             $options.PortNumber = $port
             $options.UserName = $env:FTP_USERNAME
             $options.Password = $env:FTP_PASSWORD
-            $options.FtpSecure = $Secure
+            $options.FtpSecure = [WinSCP.FtpSecure]::Explicit
             $options.FtpMode = [WinSCP.FtpMode]::Passive
             $options.Timeout = [TimeSpan]::FromSeconds(60)
-            $options.GiveUpSecurityAndAcceptAnyTlsHostCertificate = $AcceptAnyCertificate
             $opened = New-Object WinSCP.Session
             $opened.ExecutablePath = $env:WINSCP_EXE
             $opened.Timeout = [TimeSpan]::FromMinutes(5)
@@ -377,33 +380,15 @@ jobs:
           $connectedHow = $null
           try {
             try {
-              $session = Connect-Ftp ([WinSCP.FtpSecure]::Explicit) $false
-              $connectedHow = 'explicit TLS'
+              $session = Connect-InventoryFtps
+              $connectedHow = 'explicit TLS (certificate verified)'
             } catch {
               $detail = Hide-Secrets $_.Exception.ToString()
               $kind = Get-FtpFailureKind $detail
               if ($kind -eq 'auth') {
-                throw "FTP login failed. Check the FTP_USERNAME and FTP_PASSWORD secrets. $detail"
+                throw "Inventory FTPS login failed. Check the scoped FTP_USERNAME and FTP_PASSWORD secrets. $detail"
               }
-              if ($kind -eq 'certificate') {
-                Write-Output 'Explicit TLS is available, but the server certificate was not trusted. Retrying explicit TLS with encryption and without certificate validation.'
-                try {
-                  $session = Connect-Ftp ([WinSCP.FtpSecure]::Explicit) $true
-                  $connectedHow = 'explicit TLS (certificate not validated)'
-                } catch {
-                  throw ("Explicit TLS failed. The live site was not changed. " + (Hide-Secrets $_.Exception.ToString()))
-                }
-              } elseif ($kind -eq 'tls') {
-                Write-Output 'The server did not accept explicit TLS. Falling back to plain FTP in passive mode.'
-                try {
-                  $session = Connect-Ftp ([WinSCP.FtpSecure]::None) $false
-                  $connectedHow = 'plain FTP'
-                } catch {
-                  throw ("Plain FTP connection failed. " + (Hide-Secrets $_.Exception.ToString()))
-                }
-              } else {
-                throw "Could not open an FTP connection. The live site was not changed. $detail"
-              }
+              throw "Verified explicit FTPS failed. No insecure fallback was attempted and no files were changed. $detail"
             }
 
             Write-Output "Connected using $connectedHow on port $port, passive mode. Uploading to the FTP login root (/)."
