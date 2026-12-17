@@ -1,0 +1,38 @@
+name: Build and test owner portal authentication
+on:
+  push:
+    branches: [ci/owner-portal-auth-fda3cca]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fda3ccadcecfb8066266692cd9c7bf6313203f63
+          persist-credentials: false
+      - name: Restore and build exact source commit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne 'fda3ccadcecfb8066266692cd9c7bf6313203f63') { throw 'Wrong source revision' }
+          $project = @(Get-ChildItem -Recurse -Filter MYBUSINESS.csproj -File)
+          if ($project.Count -ne 1) { throw 'Expected exactly one project' }
+          $project = $project[0]
+          $packages = Join-Path $project.Directory.Parent.FullName 'packages'
+          nuget restore (Join-Path $project.Directory.FullName 'packages.config') -PackagesDirectory $packages -NonInteractive -Source https://api.nuget.org/v3/index.json
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed' }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          & $msbuild $project.FullName /m /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:DeployOnBuild=false /p:MvcBuildViews=false /nologo /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Release build failed' }
+      - name: Exercise credential verifier and signed subscription registry
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = Get-ChildItem -Recurse -Filter MYBUSINESS.csproj -File | Select-Object -First 1
+          & ./tools/inventory-licensing/Test-OwnerPortalCredentials.ps1 -AssemblyPath (Join-Path $project.Directory.FullName 'bin/MYBUSINESS.dll')
+          & ./tools/inventory-licensing/Test-SubscriptionRegistry.ps1
