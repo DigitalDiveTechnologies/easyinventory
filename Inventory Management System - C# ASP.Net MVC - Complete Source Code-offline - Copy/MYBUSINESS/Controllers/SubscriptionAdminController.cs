@@ -1,6 +1,5 @@
 using System;
 using System.Configuration;
-using System.Globalization;
 using System.IO;
 using System.Web;
 using System.Web.Mvc;
@@ -15,18 +14,14 @@ namespace MYBUSINESS.Controllers
         public ActionResult Index()
         {
             var settings = ConfigurationManager.AppSettings;
-            int ownerId;
             var employee = Session == null ? null : Session["CurrentUser"] as Employee;
 
             // Owner portal is opt-in and must not be enabled on customer instances.
-            if (!Request.IsSecureConnection
-                || !String.Equals(settings["Inventory.OperatorPortalEnabled"], "true", StringComparison.Ordinal)
-                || settings["Inventory.LicensingMode"] != null
+            bool isCustomer = settings["Inventory.LicensingMode"] != null
                 || settings["Inventory.CustomerId"] != null
-                || settings["Inventory.LicensePublicKey"] != null
-                || !Int32.TryParse(settings["Inventory.OperatorOwnerEmployeeId"], NumberStyles.None,
-                    CultureInfo.InvariantCulture, out ownerId)
-                || ownerId <= 0 || employee == null || employee.Id != ownerId)
+                || settings["Inventory.LicensePublicKey"] != null;
+            if (!OwnerPortalAccess.Allows(Request.IsSecureConnection, settings["Inventory.OperatorPortalEnabled"],
+                isCustomer, settings["Inventory.OperatorOwnerEmployeeId"], employee == null ? (int?)null : employee.Id))
                 return HttpNotFound();
 
             Response.Cache.SetCacheability(HttpCacheability.NoCache);
