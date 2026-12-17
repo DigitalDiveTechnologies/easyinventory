@@ -80,6 +80,25 @@ jobs:
           New-Item -ItemType Directory -Path $publish -Force | Out-Null
           $publishUrl = $publish.TrimEnd('\') + '\'
 
+          # The csproj lists content that was never committed (App_Data\bmsFresh_log.ldf
+          # and a large amount of bower/bootstrap source). The web publish copy fails
+          # on the first missing file. Drop those items before the copy; files that
+          # exist are still published.
+          $dropMissing = Join-Path $env:RUNNER_TEMP 'DropMissingPublishFiles.targets'
+          @'
+          <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+            <Target Name="DropMissingPublishFiles" BeforeTargets="BeforeBuild">
+              <ItemGroup>
+                <_MissingContent Include="@(Content)" Condition="!Exists('%(FullPath)')" />
+                <_MissingNone Include="@(None)" Condition="!Exists('%(FullPath)')" />
+                <Content Remove="@(_MissingContent)" />
+                <None Remove="@(_MissingNone)" />
+              </ItemGroup>
+              <Message Importance="high" Text="Skipped Content and None items that are not on disk, then published the files that exist." />
+            </Target>
+          </Project>
+          '@ | Set-Content -LiteralPath $dropMissing -Encoding UTF8
+
           & $msbuild $project.FullName `
             /m `
             /t:Rebuild `
@@ -97,6 +116,7 @@ jobs:
             /p:MvcBuildViews=false `
             /p:AutoParameterizationWebConfigConnectionStrings=false `
             /p:TransformWebConfigEnabled=false `
+            /p:CustomAfterMicrosoftCommonTargets=$dropMissing `
             /nologo `
             /verbosity:minimal
           if ($LASTEXITCODE -ne 0) { throw 'Release publish failed.' }
