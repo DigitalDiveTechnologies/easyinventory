@@ -1,0 +1,27 @@
+/* AdminLTE parks .main-sidebar over the left 230px (z-index 810) and offsets
+   .content-wrapper with margin-left. Bootstrap .form-horizontal .form-group and
+   .row use margin-left: -15px. Without .content's 15px padding, that negative
+   margin slides the first letters of labels and buttons under the sidebar, and
+   .wrapper { overflow-x: hidden } clips them.
+
+   Several views also nest a second .content-wrapper. That class applies
+   margin-left: 230px again, so those pages sit another sidebar-width too far right. */
+
+.content-wrapper > section.content section.content {
+    padding: 0;
+    min-height: 0;
+}
+
+.content-wrapper .content-wrapper {
+    margin-left: 0;
+    background-color: transparent;
+    min-height: 0;
+}
+
+/* The header logo is 230px wide. Keep the full product name on one line. */
+.main-header .logo {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    padding: 0 8px;
+}

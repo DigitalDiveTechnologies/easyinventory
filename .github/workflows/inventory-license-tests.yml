@@ -1,0 +1,42 @@
+name: Inventory license tests
+on:
+  push:
+    branches: [main, integrate/inventory-main]
+  pull_request:
+    paths:
+      - '**/CustomClasses/license.cs'
+      - '**/CustomClasses/LMSFilter.cs'
+      - 'tools/inventory-licensing/**'
+      - '.github/workflows/inventory-license-tests.yml'
+permissions:
+  contents: read
+jobs:
+  signed-license:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test issued licenses with Windows PowerShell
+        shell: powershell
+        run: ./tools/inventory-licensing/Test-License.ps1
+
+      - name: Verify owner subscription totals
+        shell: powershell
+        run: ./tools/inventory-licensing/Test-SubscriptionRegistry.ps1
+  app-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: NuGet/setup-nuget@v2
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore and compile Inventory
+        shell: powershell
+        run: |
+          subst X: $env:GITHUB_WORKSPACE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location X:\
+          $solution = Get-ChildItem -Recurse -File -Filter MYBUSINESS.sln | Select-Object -First 1
+          if (-not $solution) { throw 'Inventory solution not found.' }
+          nuget restore $solution.FullName -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild $solution.FullName /m /p:Configuration=Release /p:MvcBuildViews=false
+          exit $LASTEXITCODE
