@@ -25,7 +25,7 @@
         <div class="table-wrapper">
             <div class="table-title">
                 <div class="row">
-                    <div class="col-sm-offset-5"><h2>Purchase <b>Order</b></h2></div>
+                    <div class="col-sm-offset-5"><h2>Purchase <b>@(String.Equals(Convert.ToString((object)ViewBag.IsReturn), "true", StringComparison.OrdinalIgnoreCase) ? "Return" : "Order")</b></h2></div>
                     @*<div class="col-sm-4">
                             <button type="button" id="addNewRow" class="btn btn-info add-new"><i class="fa fa-plus"></i> Add New</button>
                         </div>*@
@@ -34,13 +34,13 @@
                 <input type="hidden" name="PurchaseOrder.SupplierId" id="idnSupplier" value="@Model.PurchaseOrder.SupplierId" />
                 <div class="row">
                     <div class="col-sm-6">
-                        <h5><b>Supplier Name</b></h5>
+                        <label for="supplier">Supplier Name</label>
                         <input type="text" autocomplete="off" class="form-control" name="Supplier.Name" id="supplier" value="@(ViewBag.SupplierName)">
                         <font size="1">Or @*<a id="OpenNewSuppForm" href="">*@Add New Supplier@*</a>*@</font>
                     </div>
 
                     <div class="col-sm-6">
-                        <h5><b>Address</b></h5>
+                        <label for="supplierAddress">Address</label>
                         <input type="text" autocomplete="off" class="form-control" name="Supplier.Address" id="supplierAddress" readonly tabindex="-1" value="@(ViewBag.SupplierAddress)">
                     </div>
 

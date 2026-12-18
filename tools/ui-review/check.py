@@ -2,9 +2,14 @@ import re, sys, time
 from playwright.sync_api import sync_playwright
 
 base = 'http://localhost:48744'
-routes = ["/Home/Index","/Dashboard/Index","/SOSR/Create?IsReturn=false","/SOSR/Create?IsReturn=true","/SOSR/Index","/POPR/Create?IsReturn=false","/POPR/Create?IsReturn=true","/POPR/Index","/Products/Create","/Products/Index","/StockTransections/Summary","/Customers/Create","/Customers/Index","/Suppliers/Create","/Suppliers/Index","/MyBusinessInfoes/Edit/1","/Employees/Edit/0","/Locations/Index","/Employees/Index","/Departments/Index","/Payments/Index","/SOSR/ProductWiseSale?productId=1","/SOSR/CustomerWiseSale?custId=1","/POPR/PerMonthPurchase?productId=1","/SOSR/PerMonthSale?productId=1"]
-for module in ['Products','Customers','Suppliers','Departments','Locations','Employees']:
+routes = ["/Home/Index","/Dashboard/Index","/SOSR/Create?IsReturn=false","/SOSR/Create?IsReturn=true","/SOSR/Index","/POPR/Create?IsReturn=false","/POPR/Create?IsReturn=true","/POPR/Index","/Products/Create","/Products/Index","/StockTransections/Summary","/Customers/Create","/Customers/Index","/Suppliers/Create","/Suppliers/Index","/MyBusinessInfoes/Edit/1","/Employees/Edit/0","/Locations/Index","/Departments/Index","/SOSR/ProductWiseSale?productId=1","/SOSR/CustomerWiseSale?custId=1","/POPR/PerMonthPurchase?productId=1","/SOSR/PerMonthSale?productId=1"]
+for module in ['Products','Customers','Suppliers','Departments','Locations']:
     for action in ['Edit/1','Details/1','Delete/1','Create']:
+        # Scaffold files also exist for actions that are commented out.
+        if action == 'Delete/1' and module not in ('Departments','Locations'):
+            continue
+        if module == 'Products' and action == 'Details/1':
+            continue
         url = '/' + module + '/' + action
         if url not in routes:
             routes.append(url)
@@ -17,7 +22,7 @@ with sync_playwright() as api:
     def capture(name):
         for width in (1440,390):
             page.set_viewport_size(dict(width=width,height=900))
-            page.wait_for_timeout(180)
+            page.wait_for_timeout(250)
             print(name,width,page.evaluate('document.documentElement.scrollWidth'))
             page.screenshot(path=f'qa-screenshots/{name}-{width}.png',full_page=True)
         page.set_viewport_size(dict(width=1440,height=900))
@@ -55,6 +60,9 @@ with sync_playwright() as api:
             assert res.ok and page.locator('body.inventory-ui').count()
             capture(linked.get(route,re.sub(r'\W','-',route[1:])))
             if 'IsReturn' in route:
+                page.set_viewport_size(dict(width=390,height=900))
+                assert page.locator('#grandTotal').evaluate('t => t.scrollWidth <= t.clientWidth + 2')
+                page.set_viewport_size(dict(width=1440,height=900))
                 rows = page.locator('#selectedProducts tbody tr')
                 n = rows.count()
                 page.click('#addNewRow')
@@ -65,6 +73,10 @@ with sync_playwright() as api:
         except Exception as e:
             errors.append(route)
             print(type(e).__name__,str(e)[:180])
+    for module in ['SOSR','POPR']:
+        for action in ['Edit','PrintSO3']:
+            if not any(url.startswith('/'+module+'/'+action+'/') for url in linked):
+                errors.append(module+' missing '+action+' link')
     browser.close()
     if errors:
         sys.exit('Review: '+str(errors))

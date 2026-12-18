@@ -799,15 +799,15 @@
                         });
                     });
                 }
-                if (heading && table.tBodies.length && !table.classList.contains('dataTable')) {
+                if (heading && table.tBodies.length) {
                     var empty = region.querySelector('.inventory-empty');
-                    if (table.tBodies[0].rows.length === 0 && !empty) {
+                    if (!table.classList.contains('dataTable') && table.tBodies[0].rows.length === 0 && !empty) {
                         empty = document.createElement('p');
                         empty.className = 'inventory-empty';
                         empty.setAttribute('role','status');
                         empty.textContent = 'No records to display.';
                         table.after(empty);
-                    } else if (empty && table.tBodies[0].rows.length) empty.remove();
+                    } else if (empty && (table.classList.contains("dataTable") || table.tBodies[0].rows.length)) empty.remove();
                 }
             });
         }

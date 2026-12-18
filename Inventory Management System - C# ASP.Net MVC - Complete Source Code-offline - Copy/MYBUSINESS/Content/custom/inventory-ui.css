@@ -228,3 +228,36 @@
     .inventory-scroll { overflow: visible !important; }
     .inventory-empty { display: none; }
 }
+
+/* Older order templates use blank inputs to position labels. Only collapse
+   those spacer cells on phones. Rows retain their JS-controlled visibility. */
+@media screen and (max-width: 767px) {
+    .inventory-ui .main-header .navbar-custom-menu { max-width: calc(100% - 48px); }
+    .inventory-ui .main-header .navbar-custom-menu .nav > li > a { padding-inline: 6px; font-size: 13px; }
+    .inventory-ui .content .table-title .col-sm-offset-5 { padding-inline: 15px; }
+    .inventory-ui .content #grandTotal,
+    .inventory-ui .content #grandTotal tbody { display: block; min-width: 0; width: 100%; }
+    .inventory-ui #grandTotal thead { display: none; }
+    .inventory-ui #grandTotal tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        align-items: center;
+    }
+    .inventory-ui #grandTotal tbody td { min-width: 0; max-width: none; }
+    .inventory-ui #grandTotal td:empty,
+    .inventory-ui #grandTotal td:not(:has(input,button,select,textarea)),
+    .inventory-ui #grandTotal td:has(input:is(
+        #gt1,#gt2,#gt5,#rgt1,#rgt2,#rgt5,#dc1,#dc2,#dc5,#st1,#st2,#st5,
+        #pb1,#pb2,#pb5,#tt1,#tt2,#tt5,#pd1,#pd2,#pd5,#bl1,#bl2,#bl5,#el1_2,#el2_2
+    )) { display: none; }
+    .inventory-ui #grandTotal td:has(button,select,textarea,input[name*="PaymentDetail"],input[name*="Remarks"]) { grid-column: 1 / -1; }
+    .inventory-ui #grandTotal td .form-control { width: 100% !important; min-width: 0; padding-inline: 5px; }
+    .inventory-ui #grandTotal td .classBorder0 { font-size: 14px; }
+    .inventory-ui .inventory-scroll:has(#selectedProducts)::before {
+        content: "Scroll across for quantity, totals and actions →";
+        display: block;
+        padding-block: 6px;
+        font-size: 13px;
+        color: #435872;
+    }
+}
