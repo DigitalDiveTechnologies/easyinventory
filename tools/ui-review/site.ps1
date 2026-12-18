@@ -69,7 +69,7 @@ $iis=Join-Path $env:ProgramFiles 'IIS Express/iisexpress.exe'
 if (-not (Test-Path $iis)) { throw 'IIS Express not installed' }
 function Set-Target($fixture,$tokenId) {
   [xml]$config=$template.OuterXml
-  $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($fixture.Db);Integrated Security=True;Connect Timeout=20"
+  $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($fixture.Db);Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20"
   foreach ($entry in $config.SelectNodes('/configuration/connectionStrings/add')) {
     if ($entry.name -eq 'BusinessContext') { $entry.SetAttribute('connectionString',$meta+'"'+$db+'"') }
     elseif ($entry.name -eq 'DefaultConnection') { $entry.SetAttribute('connectionString',$db) }
@@ -139,6 +139,7 @@ INSERT dbo.Product (Id,Name,PurchasePrice,SalePrice,Stock,PerPack,totalPiece,Sal
 VALUES (1,'Grid notebook',10,15,10,1,10,1,1,1,2)
 INSERT dbo.SO (Id,SOSerial,BillAmount,BillPaid,Discount,Balance,PrevBalance,[Date],SaleReturn,CustomerId,SaleOrderAmount,SaleReturnAmount,SaleOrderQty,SaleReturnQty,Profit,EmployeeId)
 VALUES ('1',1,15,15,0,0,0,GETDATE(),0,1,15,0,1,0,5,1)
+INSERT dbo.Payment (Id,SOId,PaymentMethod,PaymentAmount,ReceivedDate) VALUES (1,'1','Cash',15,GETDATE())
 INSERT dbo.SOD ([Auto],SOId,SODId,ProductId,OpeningStock,Quantity,SalePrice,PurchasePrice,PerPack,IsPack,SaleType,Profit)
 VALUES (1,'1',1,1,11,1,15,10,1,0,0,5)
 INSERT dbo.PO (Id,POSerial,BillAmount,BillPaid,Discount,Balance,PrevBalance,[Date],PurchaseReturn,SupplierId,PurchaseOrderAmount,PurchaseReturnAmount,PurchaseOrderQty,PurchaseReturnQty,EmployeeId)

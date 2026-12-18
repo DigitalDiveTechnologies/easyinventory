@@ -3,6 +3,7 @@ from playwright.sync_api import sync_playwright
 
 base = 'http://localhost:48744'
 routes = ["/Home/Index","/Dashboard/Index","/SOSR/Create?IsReturn=false","/SOSR/Create?IsReturn=true","/SOSR/Index","/POPR/Create?IsReturn=false","/POPR/Create?IsReturn=true","/POPR/Index","/Products/Create","/Products/Index","/StockTransections/Summary","/Customers/Create","/Customers/Index","/Suppliers/Create","/Suppliers/Index","/MyBusinessInfoes/Edit/1","/Employees/Edit/0","/Locations/Index","/Departments/Index","/SOSR/ProductWiseSale?productId=1","/SOSR/CustomerWiseSale?custId=1","/POPR/PerMonthPurchase?productId=1","/SOSR/PerMonthSale?productId=1"]
+routes.extend(['/Payments/Edit/1','/Payments/Details/1','/Payments/Delete/1'])
 for module in ['Products','Customers','Suppliers','Departments','Locations']:
     for action in ['Edit/1','Details/1','Delete/1','Create']:
         # Scaffold files also exist for actions that are commented out.
@@ -57,6 +58,10 @@ with sync_playwright() as api:
                         if url.startswith(route[:6]) and url not in routes:
                             linked[url] = route[1:5]+'-'+action+str(i)
                             routes.append(url)
+                            if url.startswith('/SOSR/PrintSO3/'):
+                                payment = '/Payments/Create?custName=River&orderNo=1&id='+url.split('/')[-1]
+                                linked[payment] = 'Payments-Create'
+                                routes.append(payment)
             assert res.ok and page.locator('body.inventory-ui').count()
             capture(linked.get(route,re.sub(r'\W','-',route[1:])))
             if route == '/Customers/Edit/1':
