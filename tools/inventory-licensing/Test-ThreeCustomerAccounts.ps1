@@ -175,11 +175,15 @@ function Owner-Screenshot {
   $candidate=@((Join-Path $documents 'IISExpress/config/applicationhost.config'),(Join-Path $root 'AppServer/applicationhost.config')) | Where-Object { Test-Path $_ } | Select-Object -First 1
   if (-not $candidate) { throw 'IIS Express apphost template missing' }
   [xml]$server=Get-Content -Raw $candidate
+  $pools=$server.SelectSingleNode('/configuration/system.applicationHost/applicationPools')
+  $pool=$server.CreateElement('add')
+  $pool.SetAttribute('name','InventoryQAPool'); $pool.SetAttribute('managedRuntimeVersion','v4.0'); $pool.SetAttribute('managedPipelineMode','Integrated')
+  $null=$pools.AppendChild($pool)
   $sites=$server.SelectSingleNode('/configuration/system.applicationHost/sites')
   if (-not $sites) { throw 'IIS Express sites section missing' }
   foreach ($prev in @($sites.SelectNodes('site'))) { $null=$sites.RemoveChild($prev) }
   $site=$server.CreateElement('site'); $site.SetAttribute('name','InventoryQA'); $site.SetAttribute('id','31')
-  $ap=$server.CreateElement('application'); $ap.SetAttribute('path','/'); $null=$site.AppendChild($ap)
+  $ap=$server.CreateElement('application'); $ap.SetAttribute('path','/'); $ap.SetAttribute('applicationPool','InventoryQAPool'); $null=$site.AppendChild($ap)
   $vdir=$server.CreateElement('virtualDirectory'); $vdir.SetAttribute('path','/'); $vdir.SetAttribute('physicalPath',$app); $null=$ap.AppendChild($vdir)
   $bindings=$server.CreateElement('bindings'); $null=$site.AppendChild($bindings)
   $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:44391:'); $null=$bindings.AppendChild($binding)
