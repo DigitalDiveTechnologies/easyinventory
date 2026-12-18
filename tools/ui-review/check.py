@@ -59,6 +59,12 @@ with sync_playwright() as api:
                             routes.append(url)
             assert res.ok and page.locator('body.inventory-ui').count()
             capture(linked.get(route,re.sub(r'\W','-',route[1:])))
+            if route == '/Customers/Edit/1':
+                page.fill('#Name','River Books QA')
+                page.click('input[type=submit][value=Update]', timeout=15000)
+                page.goto(base+route)
+                assert page.input_value('#Name') == 'River Books QA'
+                print('Customer edit round trip passed')
             if 'IsReturn' in route:
                 page.set_viewport_size(dict(width=390,height=900))
                 assert page.locator('#grandTotal').evaluate('t => t.scrollWidth <= t.clientWidth + 2')

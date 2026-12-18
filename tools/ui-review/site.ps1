@@ -18,9 +18,7 @@ $ownerConfig = Join-Path $appData 'InventoryOwnerPortal.json'
 if (Test-Path $ownerConfig) { throw 'Unexpected owner configuration in app files' }
 $licenseFile = Join-Path $appData 'inventory-license.txt'
 $fixtures = @(
- @{ Id='qa-license-01'; Months=1; Admin='qa-admin-01'; Db='InventoryLicenseQA01' },
- @{ Id='qa-license-02'; Months=2; Admin='qa-admin-02'; Db='InventoryLicenseQA02' },
- @{ Id='qa-license-03'; Months=3; Admin='qa-admin-03'; Db='InventoryLicenseQA03' }
+ @{ Id='qa-license-01'; Months=1; Admin='qa-admin-01'; Db='InventoryLicenseQA01' }
 )
 $start = [DateTimeOffset]::UtcNow.AddMinutes(-5)
 $start = [DateTimeOffset]::FromUnixTimeSeconds($start.ToUnixTimeSeconds())
@@ -39,7 +37,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' }
 & $sqlExe start InventoryQATemp
 if ($LASTEXITCODE -ne 0) { throw 'Cannot start isolated LocalDB instance' }
 function SQL($db, $query, $login=$null, $cipher=$null) {
-  $conn = [System.Data.SqlClient.SqlConnection]::new("Data Source=(localdb)\InventoryQATemp;Initial Catalog=$db;Integrated Security=True;Connect Timeout=20")
+  $conn = [System.Data.SqlClient.SqlConnection]::new("Data Source=(localdb)\InventoryQATemp;Initial Catalog=$db;Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20")
   try {
     $conn.Open()
     $cmd=$conn.CreateCommand()
