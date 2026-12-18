@@ -206,172 +206,24 @@ function Owner-Screenshot {
 }
 function Create-EmptyModelTables($db) {
   [xml]$model=Get-Content -Raw (Join-Path $app 'Models/BusinessDataModel.edmx')
-  $store=$model.SelectSingleNode("//*[local-name()='StorageModels']/*[local-name()='Schema']")
-  foreach ($es in $store.SelectNodes("./*[local-name()='EntityContainer']/*[local-name()='EntitySet']")) {
-    $table=$es.GetAttribute('Table'); if (-not $table) { $table=$es.Name }
+  $schemaModel=$model.SelectSingleNode("//*[local-name()='StorageModels']/*[local-name()='Schema']")
+  foreach ($es in $schemaModel.SelectNodes("./*[local-name()='EntityContainer']/*[local-name()='EntitySet']")) {
+    $table=$es.GetAttribute('Table'); if (-not $table) { $table=$es.GetAttribute('Name') }
     if ($table -eq 'Employee') { continue }
     $schema=$es.GetAttribute('Schema'); if (-not $schema) { $schema='dbo' }
-    if ($schema -ne 'dbo' -or $table -notmatch '^\w+
-  $process=Start-Process -FilePath $iis -ArgumentList @("/path:`"$app`"",'/port:48744','/clr:v4.0','/systray:false') -PassThru
-  try {
-    if ($mode -eq 'allow') { python $testpy $mode $fixture.Admin $fixture.Password $other.Admin $other.Password }
-    else { python $testpy $mode }
-    if ($LASTEXITCODE -ne 0) { throw "QA HTTP test failed for $($fixture.Id)" }
-    if ($mode -eq 'allow') { Screenshot 'admin' $fixture.Admin $fixture.Password ($fixture.Id+'-admin.png') }
-    elseif ($fixture.Id -eq 'qa-license-01') { Screenshot 'deny' 'unused' 'unused' '05-mismatched-license-blocked.png' }
-  } finally {
-    if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
-  }
-}
-try {
-  foreach ($f in $fixtures) {
-    SQL master "CREATE DATABASE [$($f.Db)]"
-    SQL $f.Db @'
-CREATE TABLE dbo.Employee (
-Id int NOT NULL PRIMARY KEY, FirstName varchar(50), LastName varchar(50), Gender varchar(50),
-Login varchar(50) NOT NULL, Password varchar(50) NOT NULL, Email varchar(50),
-EmployeeTypeId numeric(3,0) NOT NULL, RightId numeric(4,0), RankId tinyint, DepartmentId int NOT NULL,
-Designation varchar(50), Probation tinyint, RegistrationDate datetime, Casual numeric(3,0),
-Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate datetime, bizId varchar(50))
-'@
-    Create-EmptyModelTables $f.Db
-    $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
-    SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
-  }
-  try { Owner-Screenshot } catch { Write-Warning ("Owner screenshot unavailable: "+$_.Exception.Message) }
-  for ($i=0; $i -lt $fixtures.Count; $i++) {
-    $f=$fixtures[$i]; $other=$fixtures[($i+1)%$fixtures.Count]
-    Set-Target $f $f.Id
-    Invoke-LocalTest 'allow' $f $other
-    Set-Target $f $other.Id
-    Invoke-LocalTest 'deny' $f $other
-    Write-Output ("End-to-end admin checks passed for {0}" -f $f.Id)
-  }
-} finally {
-  & $sqlExe stop InventoryQATemp -k | Out-Null
-  & $sqlExe delete InventoryQATemp | Out-Null
-  Remove-Item $app,$private,$public,$registry.FullName,$testpy -Recurse -Force -ErrorAction SilentlyContinue
-}
-) { throw 'Unexpected model table identifier' }
-    $type=$es.EntityType.Split('.')[-1]
-    $def=$store.SelectSingleNode("./*[local-name()='EntityType'][@Name='$type']")
+    if ($schema -ne 'dbo' -or $table -notmatch '^\w+$') { throw 'Unexpected model table identifier' }
+    $type=$es.GetAttribute('EntityType').Split('.')[-1]
+    $def=$schemaModel.SelectSingleNode("./*[local-name()='EntityType'][@Name='$type']")
     $fields=@(foreach ($field in $def.SelectNodes("./*[local-name()='Property']")) {
-      $n=$field.Name; $sqlType=$field.Type
-      if ($n -notmatch '^\w+
-  $process=Start-Process -FilePath $iis -ArgumentList @("/path:`"$app`"",'/port:48744','/clr:v4.0','/systray:false') -PassThru
-  try {
-    if ($mode -eq 'allow') { python $testpy $mode $fixture.Admin $fixture.Password $other.Admin $other.Password }
-    else { python $testpy $mode }
-    if ($LASTEXITCODE -ne 0) { throw "QA HTTP test failed for $($fixture.Id)" }
-  } finally {
-    if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
-  }
-}
-try {
-  foreach ($f in $fixtures) {
-    SQL master "CREATE DATABASE [$($f.Db)]"
-    SQL $f.Db @'
-CREATE TABLE dbo.Employee (
-Id int NOT NULL PRIMARY KEY, FirstName varchar(50), LastName varchar(50), Gender varchar(50),
-Login varchar(50) NOT NULL, Password varchar(50) NOT NULL, Email varchar(50),
-EmployeeTypeId numeric(3,0) NOT NULL, RightId numeric(4,0), RankId tinyint, DepartmentId int NOT NULL,
-Designation varchar(50), Probation tinyint, RegistrationDate datetime, Casual numeric(3,0),
-Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate datetime, bizId varchar(50))
-'@
-    $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
-    SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
-  }
-  for ($i=0; $i -lt $fixtures.Count; $i++) {
-    $f=$fixtures[$i]; $other=$fixtures[($i+1)%$fixtures.Count]
-    Set-Target $f $f.Id
-    Invoke-LocalTest 'allow' $f $other
-    Set-Target $f $other.Id
-    Invoke-LocalTest 'deny' $f $other
-    Write-Output ("End-to-end admin checks passed for {0}" -f $f.Id)
-  }
-} finally {
-  & $sqlExe stop InventoryQATemp -k | Out-Null
-  & $sqlExe delete InventoryQATemp | Out-Null
-  Remove-Item $app,$private,$public,$registry.FullName,$testpy -Recurse -Force -ErrorAction SilentlyContinue
-}
- -or $sqlType -notmatch '^\w+
-  $process=Start-Process -FilePath $iis -ArgumentList @("/path:`"$app`"",'/port:48744','/clr:v4.0','/systray:false') -PassThru
-  try {
-    if ($mode -eq 'allow') { python $testpy $mode $fixture.Admin $fixture.Password $other.Admin $other.Password }
-    else { python $testpy $mode }
-    if ($LASTEXITCODE -ne 0) { throw "QA HTTP test failed for $($fixture.Id)" }
-  } finally {
-    if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
-  }
-}
-try {
-  foreach ($f in $fixtures) {
-    SQL master "CREATE DATABASE [$($f.Db)]"
-    SQL $f.Db @'
-CREATE TABLE dbo.Employee (
-Id int NOT NULL PRIMARY KEY, FirstName varchar(50), LastName varchar(50), Gender varchar(50),
-Login varchar(50) NOT NULL, Password varchar(50) NOT NULL, Email varchar(50),
-EmployeeTypeId numeric(3,0) NOT NULL, RightId numeric(4,0), RankId tinyint, DepartmentId int NOT NULL,
-Designation varchar(50), Probation tinyint, RegistrationDate datetime, Casual numeric(3,0),
-Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate datetime, bizId varchar(50))
-'@
-    $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
-    SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
-  }
-  for ($i=0; $i -lt $fixtures.Count; $i++) {
-    $f=$fixtures[$i]; $other=$fixtures[($i+1)%$fixtures.Count]
-    Set-Target $f $f.Id
-    Invoke-LocalTest 'allow' $f $other
-    Set-Target $f $other.Id
-    Invoke-LocalTest 'deny' $f $other
-    Write-Output ("End-to-end admin checks passed for {0}" -f $f.Id)
-  }
-} finally {
-  & $sqlExe stop InventoryQATemp -k | Out-Null
-  & $sqlExe delete InventoryQATemp | Out-Null
-  Remove-Item $app,$private,$public,$registry.FullName,$testpy -Recurse -Force -ErrorAction SilentlyContinue
-}
-) { throw 'Unexpected model column' }
-      if ($sqlType -in 'decimal','numeric') { $prec=$field.GetAttribute('Precision'); if (-not $prec){$prec='18'}; $scale=$field.GetAttribute('Scale'); if (-not $scale){$scale='0'}; $sqlType+='('+$prec+','+$scale+')' }
+      $n=$field.GetAttribute('Name'); $sqlType=$field.GetAttribute('Type')
+      if ($n -notmatch '^\w+$' -or $sqlType -notmatch '^\w+$') { throw 'Unexpected model column' }
+      if ($sqlType -in 'decimal','numeric') {
+        $prec=$field.GetAttribute('Precision'); if (-not $prec){$prec='18'}
+        $scale=$field.GetAttribute('Scale'); if (-not $scale){$scale='0'}
+        $sqlType+='('+$prec+','+$scale+')'
+      }
       elseif ($sqlType -in 'varchar','nvarchar','char','nchar','binary','varbinary') {
-        $len=$field.GetAttribute('MaxLength'); if ($len -notmatch '^(max|[1-9][0-9]*)
-  $process=Start-Process -FilePath $iis -ArgumentList @("/path:`"$app`"",'/port:48744','/clr:v4.0','/systray:false') -PassThru
-  try {
-    if ($mode -eq 'allow') { python $testpy $mode $fixture.Admin $fixture.Password $other.Admin $other.Password }
-    else { python $testpy $mode }
-    if ($LASTEXITCODE -ne 0) { throw "QA HTTP test failed for $($fixture.Id)" }
-  } finally {
-    if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
-  }
-}
-try {
-  foreach ($f in $fixtures) {
-    SQL master "CREATE DATABASE [$($f.Db)]"
-    SQL $f.Db @'
-CREATE TABLE dbo.Employee (
-Id int NOT NULL PRIMARY KEY, FirstName varchar(50), LastName varchar(50), Gender varchar(50),
-Login varchar(50) NOT NULL, Password varchar(50) NOT NULL, Email varchar(50),
-EmployeeTypeId numeric(3,0) NOT NULL, RightId numeric(4,0), RankId tinyint, DepartmentId int NOT NULL,
-Designation varchar(50), Probation tinyint, RegistrationDate datetime, Casual numeric(3,0),
-Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate datetime, bizId varchar(50))
-'@
-    $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
-    SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
-  }
-  for ($i=0; $i -lt $fixtures.Count; $i++) {
-    $f=$fixtures[$i]; $other=$fixtures[($i+1)%$fixtures.Count]
-    Set-Target $f $f.Id
-    Invoke-LocalTest 'allow' $f $other
-    Set-Target $f $other.Id
-    Invoke-LocalTest 'deny' $f $other
-    Write-Output ("End-to-end admin checks passed for {0}" -f $f.Id)
-  }
-} finally {
-  & $sqlExe stop InventoryQATemp -k | Out-Null
-  & $sqlExe delete InventoryQATemp | Out-Null
-  Remove-Item $app,$private,$public,$registry.FullName,$testpy -Recurse -Force -ErrorAction SilentlyContinue
-}
-) { $len='50' }
+        $len=$field.GetAttribute('MaxLength'); if ($len -notmatch '^(max|[1-9][0-9]*)$') { $len='50' }
         $sqlType+='('+$len+')'
       }
       "[$n] $sqlType"
@@ -379,7 +231,6 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
     SQL $db ("CREATE TABLE [dbo].[$table] ("+($fields -join ',')+")")
   }
 }
-
 function Invoke-LocalTest($mode,$fixture,$other) {
   $process=Start-Process -FilePath $iis -ArgumentList @("/path:`"$app`"",'/port:48744','/clr:v4.0','/systray:false') -PassThru
   try {
