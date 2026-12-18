@@ -1,0 +1,71 @@
+from pathlib import Path
+import sys
+from playwright.sync_api import sync_playwright, Error
+
+def capture(mode, name, password, out):
+    with sync_playwright() as p:
+        browser=p.chromium.launch(channel="msedge", headless=True)
+        context=browser.new_context(viewport={"width":1440,"height":990},ignore_https_errors=(mode=="owner"))
+        page=context.new_page()
+        base="https://localhost:44391" if mode=="owner" else "http://localhost:48744"
+        path="/SubscriptionAdmin/Login" if mode=="owner" else "/UserManagement/Login"
+        last_error=''
+        for _ in range(15):
+            try:
+                response=page.goto(base+path,wait_until="domcontentloaded",timeout=5000)
+                break
+            except Error as e:
+                last_error=str(e).splitlines()[0]
+                page.wait_for_timeout(750)
+        else:
+            raise RuntimeError('Local QA web app not ready: '+ last_error)
+        if mode=="deny":
+            assert response.status==403
+            assert "check or renew your subscription" in page.locator("body").inner_text()
+            page.screenshot(path=out)
+            return
+        assert response.status==200, (response.status, page.title(), page.locator('body').inner_text()[:280])
+        user_field="username" if mode=="owner" else "Login"
+        pass_field="password" if mode=="owner" else "Password"
+        page.locator(f'input[name="{user_field}"]').fill(name)
+        page.locator(f'input[name="{pass_field}"]').fill(password)
+        with page.expect_navigation(wait_until="load",timeout=30000):
+            page.locator('button[type="submit"], input[type="submit"]').first.click()
+        if mode=="owner":
+            assert page.get_by_role("heading",name="Customer subscriptions").is_visible()
+            import os
+            folder=Path(os.environ["QA_FILES"])
+            def record(n, months, file, expected="Recorded ", action="add"):
+                page.select_option('[name=operation]',action)
+                page.fill('[name=customer]',f'qa-license-0{n}')
+                page.select_option('[name=months]',str(months))
+                page.set_input_files('[name=license]',folder/file)
+                with page.expect_navigation():
+                    page.get_by_text("Verify and record").click()
+                assert expected in page.locator("p[role=status]").inner_text(), page.title()
+            one="qa-license-01.license"
+            record(1,1,"bad.txt","Check the signed")
+            record(2,1,one,"Check the signed")
+            record(1,2,one,"Signed dates")
+            assert page.locator("tbody tr").count()==0
+            record(1,1,one)
+            record(1,1,one,"Already recorded")
+            record(2,2,"qa-license-02.license")
+            record(3,3,"expired.txt")
+            assert page.locator(".card strong").all_inner_texts()==["2","1","0","3"]
+            page.screenshot(path=str(Path(out).with_name("owner-expired.png")),full_page=True)
+            record(3,12,"restart.txt",action="renew")
+            record(1,6,"extend.txt",action="renew")
+            record(1,6,"extend.txt","Renewal must","renew")
+            page.reload()
+            assert page.locator(".card.primary strong").inner_text()=="3"
+            assert page.locator("tbody tr").count()==3
+            for customer in ("qa-license-01","qa-license-02","qa-license-03"):
+                assert page.get_by_role("row").filter(has_text=customer).get_by_text("Active",exact=True).is_visible()
+        else:
+            assert "/UserManagement/Login" not in page.url
+            assert "Summary" in page.title()
+            assert page.locator("body").get_by_text("Summary",exact=True).count()>0
+        page.screenshot(path=out,full_page=True,animations="disabled")
+
+capture(*sys.argv[1:])

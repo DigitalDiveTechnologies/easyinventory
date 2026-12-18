@@ -75,6 +75,36 @@ namespace MYBUSINESS.Controllers
             catch (UnauthorizedAccessException) { return Unavailable(); }
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult Record()
+        {
+            NoStore();
+            var config = Configuration();
+            if (config == null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+
+            try
+            {
+                var file = Request.Files["license"];
+                int months;
+                if (file == null || file.ContentLength < 1 || file.ContentLength > 8192
+                    || !Int32.TryParse(Request.Form["months"], out months))
+                    TempData["Result"] = "Choose a signed file up to 8 KB and its term.";
+                else
+                {
+                    using (var reader = new StreamReader(file.InputStream))
+                        TempData["Result"] = SubscriptionRegistry.Record(
+                            Server.MapPath("~/App_Data/InventorySubscriptions"), config.RegistryPublicKey,
+                            Request.Form["customer"], reader.ReadToEnd(), months, Request.Form["operation"],
+                            DateTimeOffset.UtcNow);
+                }
+                return RedirectToAction("Index");
+            }
+            catch (IOException) { return Unavailable(); }
+            catch (UnauthorizedAccessException) { return Unavailable(); }
+        }
+
         private OwnerPortalCredentials Configuration()
         {
             var settings = ConfigurationManager.AppSettings;
