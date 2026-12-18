@@ -120,6 +120,17 @@ def managed_test(browser, page, base, out):
             assert "3 selected" in box.locator("output").inner_text()
             page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True)
         submit(n,op)
+    # Verify rejected requests leave both licenses unissued.
+    def reject(payload):
+        token=page.locator('input[name=__RequestVerificationToken]').first.input_value()
+        result=page.request.post(base+"/SubscriptionAdmin/Manage",form=dict({
+            "customer":"qa-license-01","revision":"0","operation":"Issue",
+            "amount":"1","unit":"months","grant":"sales.View",
+            "__RequestVerificationToken":token},**payload))
+        assert result.status==200 and result.text().count("Unissued")==2
+    for invalid in [{"grant":"sales.All"},{"grant":"sales.Add"},{"amount":"0"},
+                    {"amount":"121"},{"unit":"weeks"},{"revision":"1"}]:
+        reject(invalid)
     edit(1,{"sales.View":True},"Issue")
     edit(2,{"purchases.View":True,"purchases.Add":True,"purchases.Print":True},"Issue")
     def login(n,secret):
@@ -138,15 +149,20 @@ def managed_test(browser, page, base, out):
         assert r.status==status,(path,r.status,r.text().partition("<title>")[2][:120])
     for p,own,other in [(a,"SOSR","POPR"),(b,"POPR","SOSR")]:
         assert "Workspace" in p.url,(p.url,p.title())
-        assert p.locator(f'.sidebar-menu a[href="/{own}/Index"]').count()==1,p.title()
-        assert not p.locator(f'.sidebar-menu a[href*="/{other}/"]').count()
+        links=p.locator(".sidebar-menu a").evaluate_all("links=>links.map(a=>a.pathname)")
+        assert any(x in ("/"+own,"/"+own+"/Index") for x in links),links
+        assert all(x.split("/")[1]!=other for x in links),links
+        p.screenshot(path=str(out.with_name(own+"-workspace.png")),full_page=True)
         route(p,f"/{other}/Index?customer=qa-license-02")
         route(p,f"/{other}/SearchData")
         route(p,f"/{other}/Create",post=True)
         route(p,"/SubscriptionAdmin/Index",200)
         assert "Owner portal sign-in" in p.request.get(base+"/SubscriptionAdmin/Index").text()
-        r=p.goto(base+"/"+own+"/Index")
-        assert r.status==200,(r.status,p.title())
+        link=p.locator(".sidebar-menu a").filter(has_text="Sales" if own=="SOSR" else "Purchases").first
+        with p.expect_navigation() as nav:
+            link.click()
+        r=nav.value
+        assert r.status==200,(r.status,p.title(),p.locator("body").inner_text()[:250])
         assert p.locator("#create"+own).count()==int(p==b)
         p.screenshot(path=str(out.with_name(own+"-managed.png")),full_page=True)
     route(a,"/SOSR/Create")
