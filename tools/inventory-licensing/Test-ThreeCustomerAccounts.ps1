@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' }
 & $sqlExe start InventoryQATemp
 if ($LASTEXITCODE -ne 0) { throw 'Cannot start isolated LocalDB instance' }
 function SQL($db, $query, $login=$null, $cipher=$null) {
-  $conn = [System.Data.SqlClient.SqlConnection]::new("Data Source=(localdb)\InventoryQATemp;Initial Catalog=$db;Integrated Security=True;Connect Timeout=20")
+  $conn = [System.Data.SqlClient.SqlConnection]::new("Data Source=(localdb)\InventoryQATemp;Initial Catalog=$db;Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20")
   try {
     $conn.Open()
     $cmd=$conn.CreateCommand()
@@ -126,7 +126,7 @@ $iis=Join-Path $env:ProgramFiles 'IIS Express/iisexpress.exe'
 if (-not (Test-Path $iis)) { throw 'IIS Express not installed' }
 function Set-Target($fixture,$tokenId) {
   [xml]$config=$template.OuterXml
-  $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($fixture.Db);Integrated Security=True;Connect Timeout=20"
+  $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($fixture.Db);Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20"
   foreach ($entry in $config.SelectNodes('/configuration/connectionStrings/add')) {
     if ($entry.name -eq 'BusinessContext') { $entry.SetAttribute('connectionString',$meta+'"'+$db+'"') }
     elseif ($entry.name -eq 'DefaultConnection') { $entry.SetAttribute('connectionString',$db) }
@@ -150,7 +150,7 @@ function Screenshot($mode,$name,$pass,$file) {
 }
 function Write-LabConfig($fixture) {
   [xml]$config=$template.OuterXml
-  $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($fixture.Db);Integrated Security=True;Connect Timeout=20"
+  $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($fixture.Db);Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20"
   foreach ($entry in $config.SelectNodes('/configuration/connectionStrings/add')) {
     if ($entry.name -eq 'BusinessContext') { $entry.SetAttribute('connectionString',$meta+'"'+$db+'"') }
     elseif ($entry.name -eq 'DefaultConnection') { $entry.SetAttribute('connectionString',$db) }
@@ -176,7 +176,7 @@ function Owner-Screenshot($managed=$false) {
     $connections=$cfg.SelectSingleNode("/configuration/connectionStrings")
     $connections.RemoveAll()
     foreach ($f in $fixtures[0..1]) {
-      $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($f.Db);Integrated Security=True;Connect Timeout=20"
+      $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($f.Db);Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20"
       $node=$cfg.CreateElement('add')
       $node.SetAttribute('name','Inventory.'+$f.Id)
       $node.SetAttribute('providerName','System.Data.EntityClient')
@@ -282,10 +282,9 @@ function Invoke-LocalTest($mode,$fixture,$other) {
     if ($mode -eq 'allow') { python $testpy $mode $fixture.Admin $fixture.Password $other.Admin $other.Password }
     else { python $testpy $mode }
     if ($LASTEXITCODE -ne 0) { throw "QA HTTP test failed for $($fixture.Id)" }
-    try {
-      if ($mode -eq 'allow') { Screenshot 'admin' $fixture.Admin $fixture.Password ($fixture.Id+'-admin.png') }
+    if ($mode -eq 'allow') { Screenshot 'admin' $fixture.Admin $fixture.Password ($fixture.Id+'-admin.png') }
       elseif ($fixture.Id -eq 'qa-license-01') { Screenshot 'deny' 'unused' 'unused' '05-mismatched-license-blocked.png' }
-    } catch { Write-Warning ("Admin screenshot unavailable: "+$_.Exception.Message) }
+
   } finally {
     if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
   }

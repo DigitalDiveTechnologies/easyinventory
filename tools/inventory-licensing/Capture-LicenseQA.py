@@ -67,7 +67,7 @@ def capture(mode, name, password, out):
                 assert page.get_by_role("row").filter(has_text=customer).get_by_text("Active",exact=True).is_visible()
         else:
             assert "/UserManagement/Login" not in page.url
-            assert "Summary" in page.title()
+            assert "Summary" in page.title(), (page.title(),page.locator("body").inner_text()[:220])
             assert page.locator("body").get_by_text("Summary",exact=True).count()>0
         page.screenshot(path=out,full_page=True,animations="disabled")
 
@@ -142,6 +142,8 @@ def managed_test(browser, page, base, out):
             p.locator('button[type=submit],input[type=submit]').first.click()
         return p
     assert "Login" in login(1,os.environ["QA_B"]).url
+    route_owner=page.request.get(base+"/SOSR/Index")
+    assert route_owner.status==403,route_owner.status
     a,b=login(1,os.environ["QA_A"]),login(2,os.environ["QA_B"])
     def route(p,path,status=403,post=False):
         call=p.request.post if post else p.request.get
@@ -172,6 +174,13 @@ def managed_test(browser, page, base, out):
     route(b,"/POPR/PrintSO2?id=1")
     route(b,"/POPR/Create?IsReturn=false",200)
     route(b,"/POPR/Edit",post=True)
+    route(b,"/POPR/PrintSO3",404)  # reaches action, missing order
+    token=a.locator('input[name=__RequestVerificationToken]').first.input_value()
+    employee_attempt=a.request.post(base+"/SubscriptionAdmin/Manage",form={
+        "__RequestVerificationToken":token, "operation":"Block",
+        "customer":"qa-license-01","revision":"1"})
+    assert "Owner portal sign-in" in employee_attempt.text()
+    route(a,"/SOSR/Index",200)
     def expiry():
         return int(section(1).locator("time").get_attribute("data-expiry"))
     # Same route and same employee primary key in two concurrent sessions.
@@ -200,6 +209,9 @@ def managed_test(browser, page, base, out):
     route(a,"/SOSR/Create")
     submit(1,"Block")
     route(a,"/SOSR/Index")
+    route(a,"/SOSR/SearchData")
+    route(a,"/SOSR/Create",post=True)
+    assert "Login" in login(1,os.environ["QA_A"]).url
     route(b,"/POPR/Index",200)
     page.screenshot(path=str(out.with_name("owner-blocked.png")),full_page=True)
     for unit in ("days","months","years"):
