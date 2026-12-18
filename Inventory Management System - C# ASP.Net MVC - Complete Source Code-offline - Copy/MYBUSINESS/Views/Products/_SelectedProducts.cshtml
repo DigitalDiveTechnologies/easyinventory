@@ -144,7 +144,10 @@
                                                 @Html.DisplayFor(modelItem => item.Saleable)
                                             </td>
                                             <td>
-                                                @Html.ActionLink("Update", "Edit", new { id = item.Id }) @*|
+                                                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Edit"))
+                            {
+                                @Html.ActionLink("Update", "Edit", new { id = item.Id })
+                            } @*|
                                                 <a href="@Url.Action("ProductWiseSale","SOSR", new { productId = item.Id })" data-toggle="tooltip" data-placement="top" title="Search this product">Product Wise Sale</a>*@
 
                                                 @*|

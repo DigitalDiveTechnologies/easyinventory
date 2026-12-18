@@ -1,4 +1,5 @@
-﻿<!DOCTYPE html>
+﻿@using MYBUSINESS.CustomClasses
+<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
@@ -388,8 +389,20 @@
                             @*<li>@Html.ActionLink("Contact", "Contact", "Home")</li>*@
                             <li><a href=" https://www.myASP.NET/index?r=100971661">Free Hosting</a></li>
                             <li><a href=" https://www.fiverr.com/waqaslinks">Contact us</a></li>
+                            if (ManagedInventory.Enabled)
+                            {
+                                <li><span>@user.Login</span></li>
+                                <li>@using (Html.BeginForm("Logout","UserManagement",FormMethod.Post))
+                                {
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit">Sign out</button>
+                                }</li>
+                            }
+                            else
+                            {
                             <li>@Html.ActionLink(user.Login, "Edit", "Employees", new { id = 0 }, null)</li>
                             <li>@Html.ActionLink("Logout", "Logout", "UserManagement")</li>
+                            }
                         }
                     </ul>
                 </div>
@@ -403,6 +416,27 @@
                 <!-- /.search form -->
                 <!-- sidebar menu: : style can be found in sidebar.less -->
                 <ul class="sidebar-menu" data-widget="tree">
+                    @if (ManagedInventory.Enabled)
+                    {
+                        <li><a href="@Url.Action("Workspace","UserManagement")">Inventory workspace</a></li>
+                        foreach (var module in Feature.Catalog)
+                        {
+                            if (module.Page != null && ManagedInventory.Can(module.Id + "." + module.Actions[0]))
+                            {
+                                <li><a href="@Url.Action(module.Page, module.Controller, new { id = module.Page == "Edit" ? "1" : null })">@module.Label</a></li>
+                                if (ManagedInventory.Can(module.Id + ".Add"))
+                                {
+                                    <li><a href="@Url.Action("Create", module.Controller, new { IsReturn = "false" })">+ New @module.Label</a></li>
+                                    if (module.Id == "sales" || module.Id == "purchases")
+                                    {
+                                        <li><a href="@Url.Action("Create", module.Controller, new { IsReturn = "true" })">Return @module.Label</a></li>
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
                     <li class="header">MAIN NAVIGATION</li>
                     @*<li><a href="https://adminlte.io/docs"><i class="fa fa-book"></i> <span>Documentation</span></a></li>*@
                     @*<li><a href="/Home/Index"><i class="fa fa-list"></i> <span>Summary</span></a></li>*@
@@ -545,6 +579,7 @@
                 <li><a href="/Locations/Create"><i class="fa fa-file-text"></i> <span>New Store</span></a></li>
             </ul>
         </li>*@
+                    }
                 </ul>
             </section>
             <!-- /.sidebar -->

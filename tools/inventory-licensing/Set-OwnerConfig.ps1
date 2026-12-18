@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($OwnerUsername -ieq 'admin') { throw 'Use a separate owner username, not the shared admin.' }
-$publicKey = Get-Content -LiteralPath $RegistryPublicKeyPath -Raw
+$publicKey = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $RegistryPublicKeyPath).ProviderPath)
 $readerSettings = New-Object System.Xml.XmlReaderSettings
 $readerSettings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
 $reader = [System.Xml.XmlReader]::Create([System.IO.StringReader]::new($publicKey), $readerSettings)
@@ -46,6 +46,9 @@ try {
         PasswordHash = [Convert]::ToBase64String($kdf.GetBytes(32))
         RegistryPublicKey = $publicKey
     } | ConvertTo-Json -Compress
+    if (($configuration | ConvertFrom-Json).RegistryPublicKey -isnot [string]) {
+        throw 'Owner registry key must serialize as a string.'
+    }
     $configuration | gh secret set INVENTORY_OWNER_PORTAL_CONFIG --repo DigitalDiveTechnologies/easyinventory
     if ($LASTEXITCODE -ne 0) { throw 'GitHub secret was not saved.' }
     Write-Output 'Owner verifier saved to GitHub Actions secrets. The real password was not uploaded.'

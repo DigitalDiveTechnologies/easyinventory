@@ -63,7 +63,10 @@
                             <span class="info-box-text"><a href="/POPR/Index" size="1">PURCHASES</a></span>
                             <span class="info-box-number">@ViewBag.POAmount</span>
                         </div>
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Add"))
+    {
                         <font size="1" class="pad"><a href="/POPR/Create?IsReturn=false" size="2">New Purchase</a></font>
+    }
                         <!-- /.info-box-content -->
                     </div>
                     <!-- /.info-box -->
@@ -77,7 +80,10 @@
                             <span class="info-box-text"><a href="/SOSR/Index" size="2">SALES</a></span>
                             <span class="info-box-number">@ViewBag.SOAmount</span>
                         </div>
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
+    {
                         <font size="1" class="pad"><a href="/SOSR/Create?IsReturn=false" size="2">New Sale</a></font>
+    }
                         <!-- /.info-box-content -->
                     </div>
                     <!-- /.info-box -->
@@ -90,7 +96,7 @@
 
                         <div class="info-box-content">
                             <span class="info-box-text"><a href="/POPR/Index" size="1">PROFIT</a></span>
-                            <span class="info-box-number">@ViewBag.Profit</span>
+                            <span class="info-box-number">@if (!MYBUSINESS.CustomClasses.ManagedInventory.Enabled || ((MYBUSINESS.Models.Employee)Session["CurrentUser"]).EmployeeTypeId == 0) { @ViewBag.Profit }</span>
                         </div>
                         @*<font size="1" class="pad"><a href="/POPR/Create?IsReturn=false" size="2">New Purchase</a></font>*@
                         <!-- /.info-box-content -->
@@ -107,7 +113,10 @@
                             <span class="info-box-number">@ViewBag.SOCount</span>
 
                         </div>
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
+    {
                         <font size="1" class="pad"><a href="/SOSR/Create?IsReturn=false" size="2">New Sale</a></font>
+    }
                         <!-- /.info-box-content -->
                     </div>
                     <!-- /.info-box -->
@@ -123,7 +132,10 @@
                             <span class="info-box-text"><a href="/POPR/Index" size="1">PURCHASE ORDER</a></span>
                             <span class="info-box-number">@ViewBag.POCount</span>
                         </div>
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Add"))
+    {
                         <font size="1" class="pad"><a href="/POPR/Create?IsReturn=false" size="2">New Purchase</a></font>
+    }
                         <!-- /.info-box-content -->
                     </div>
                     <!-- /.info-box -->
@@ -142,7 +154,10 @@
                             <span class="info-box-text"><a href="/Products/Index">Products</a></span>
                             <span class="info-box-number">@ViewBag.Products</span>
                         </div>
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Add"))
+    {
                         <font size="1" class="pad"><a href="/Products/Create" size="2">New Product</a></font>
+    }
                         <!-- /.info-box-content -->
                     </div>
                     <!-- /.info-box -->
@@ -157,7 +172,10 @@
                             <span class="info-box-number">@ViewBag.Suppliers</span>
                         </div>
                         <!-- /.info-box-content -->
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("suppliers.Add"))
+    {
                         <font size="1" class="pad"><a href="/Suppliers/Create" size="2">New Suppliers</a></font>
+    }
                     </div>
                     <!-- /.info-box -->
                 </div>
@@ -170,7 +188,10 @@
                             <span class="info-box-number">@ViewBag.Customers</span>
                         </div>
                         <!-- /.info-box-content -->
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("customers.Add"))
+    {
                         <font size="1" class="pad"><a href="/Customers/Create" size="2">New Customer</a></font>
+    }
                     </div>
                     <!-- /.info-box -->
                 </div>
@@ -183,7 +204,10 @@
                             <span class="info-box-number">@ViewBag.Employees</span>
                         </div>
                         
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("employees.Add"))
+    {
                         <font size="1" class="pad"><a href="/Employees/Create" size="2">New Employee</a></font>
+    }
                     </div>
                     
                 </div>*@
@@ -196,7 +220,10 @@
                             <span class="info-box-number">@ViewBag.Departments</span>
                         </div>
                     
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("departments.Add"))
+    {
                         <font size="1" class="pad"><a href="/Departments/Create" size="2">New Department</a></font>
+    }
                     </div>
                     
                 </div>*@
@@ -209,7 +236,10 @@
                             <span class="info-box-number">@ViewBag.Cccounts</span>
                         </div>
                     
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("accounts.Add"))
+    {
                         <font size="1" class="pad"><a href="/Accounts/Create" size="2">New Account</a></font>
+    }
                     </div>
                     
                 </div>*@

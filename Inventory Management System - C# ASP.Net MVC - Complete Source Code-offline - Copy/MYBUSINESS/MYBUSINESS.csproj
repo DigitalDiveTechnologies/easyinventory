@@ -235,6 +235,9 @@
     <Compile Include="Controllers\DepartmentsController.cs" />
     <Compile Include="Controllers\EmployeesController.cs" />
     <Compile Include="Controllers\HomeController.cs" />
+    <Compile Include="CustomClasses\ManagedInventory.cs" />
+    <Content Include="Views\SubscriptionAdmin\Managed.cshtml" />
+    <Content Include="Views\UserManagement\Workspace.cshtml" />
     <Compile Include="Controllers\SubscriptionAdminController.cs" />
     <Compile Include="Controllers\MyBusinessInfoesController.cs" />
     <Compile Include="Controllers\StockTransectionsController.cs" />
@@ -347,10 +350,7 @@
     <Compile Include="Startup.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="App_Data\bmsFresh.mdf" />
-    <Content Include="App_Data\bmsFresh_log.ldf">
-      <DependentUpon>bmsFresh.mdf</DependentUpon>
-    </Content>
+    <!-- Never publish development data or overwrite the private managed store. -->
     <Content Include="bower_components\bootstrap-slider\.bower.json" />
     <Content Include="bower_components\bootstrap-slider\bootstrap-slider.js" />
     <Content Include="bower_components\bootstrap-slider\bower.json" />

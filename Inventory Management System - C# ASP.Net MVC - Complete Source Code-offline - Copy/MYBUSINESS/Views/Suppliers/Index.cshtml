@@ -17,8 +17,14 @@
 
 <div class="col-sm-12">
     @*<button type="submit" id="CreateSO" class="btn btn-info add-new"><i class="fa fa-plus"></i>Save & Print</button>*@
-    <a href="/Suppliers/Create" id="createSupplier" class="btn btn-info "><i class=""></i> New Supplier</a> |
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("suppliers.Add"))
+    {
+    <a href="/Suppliers/Create" id="createSupplier" class="btn btn-info "><i class=""></i> New Supplier</a>
+    } |
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Add"))
+    {
     <a href="/POPR/Create?IsReturn=false" id="createPOPR" class=""><i class=""></i> New Purchase</a>
+    }
 </div>
 <hr />
 @{
@@ -88,7 +94,10 @@
 
 
                                         <td>
-                                            @Html.ActionLink("Update", "Edit", new { id = item.Id }) @*|
+                                            @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("suppliers.Edit"))
+                            {
+                                @Html.ActionLink("Update", "Edit", new { id = item.Id })
+                            } @*|
                                             @Html.ActionLink("Ledger", "Index", "SupplierLedger", new { suppId = item.Id }, new { data_toggle = "tooltip", data_placement = "top", title = "Click to view transection history of this customer" })*@@*|
         @Html.ActionLink("Details", "Details", new { id=item.Id }) |
         @Html.ActionLink("Delete", "Delete", new { id=item.Id })*@

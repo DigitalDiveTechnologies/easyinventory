@@ -155,21 +155,21 @@
 
                                                 @{
 
-                                                    if (LstMaxSerialNo != null && LstMaxSerialNo.ContainsValue((int)item.POSerial))
+                                                    if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Edit") && LstMaxSerialNo != null && LstMaxSerialNo.ContainsValue((int)item.POSerial))
                                                     {
                                                         @Html.ActionLink("Update", "Edit", new { id = item.Id, update = true })
                                                     }
                                                     else
                                                     {
 
-                                                        @Html.ActionLink(whtieSpace + "View", "Edit", new { id = item.Id, update = false })
-                                                    }
+                                                        if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Edit")) { @Html.ActionLink(whtieSpace + "View", "Edit", new { id = item.Id, update = false })
+ }                                                    }
 
                                                 }
                                                 |
 
-                                                @Html.ActionLink("Print", "PrintSO3", new { id = item.Id })
-                                                @*|
+                                                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Print")) { @Html.ActionLink("Print", "PrintSO3", new { id = item.Id })
+ }                                                @*|
                                                     @Html.ActionLink("Details", "Details", new { id = item.Id }) |
                                                     @Html.ActionLink("Delete", "Delete", new { id = item.Id })*@
                                             </td>

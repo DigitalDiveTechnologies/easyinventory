@@ -56,7 +56,12 @@ using System.Linq;
 <#=Accessibility.ForType(container)#> partial class <#=code.Escape(container)#> : DbContext
 {
     public <#=code.Escape(container)#>()
-        : base("name=<#=container.Name#>")
+        : base(MYBUSINESS.CustomClasses.ManagedInventory.Connection())
+    {
+    }
+
+    internal BusinessContext(string tenantConnection)
+        : base(tenantConnection)
     {
 <#
 if (!loader.IsLazyLoadingEnabled(container))

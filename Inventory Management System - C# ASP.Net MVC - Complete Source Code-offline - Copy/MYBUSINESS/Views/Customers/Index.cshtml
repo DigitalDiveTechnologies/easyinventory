@@ -17,8 +17,14 @@
 
 <div class="col-sm-12">
     @*<button type="submit" id="CreateSO" class="btn btn-info add-new"><i class="fa fa-plus"></i>Save & Print</button>*@
-    <a href="/Customers/Create" id="createCustomer" class="btn btn-info "><i class=""></i> New Customer</a> |
-    <a href="/SOSR/CreateSOSR?IsReturn=false" id="createSOSR" class=""><i class=""></i> New Sale</a>
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("customers.Add"))
+    {
+    <a href="/Customers/Create" id="createCustomer" class="btn btn-info "><i class=""></i> New Customer</a>
+    } |
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
+    {
+    <a href="/SOSR/Create?IsReturn=false" id="createSOSR" class=""><i class=""></i> New Sale</a>
+    }
 </div>
 <hr />
 @{
@@ -87,7 +93,10 @@
                                         </td>
 
                                         <td>
-                                            @Html.ActionLink("Update", "Edit", new { id = item.Id }) @*|
+                                            @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("customers.Edit"))
+                            {
+                                @Html.ActionLink("Update", "Edit", new { id = item.Id })
+                            } @*|
                                             @Html.ActionLink("Ledger", "Index", "CustomerLedger", new { custId = item.Id }, new { data_toggle = "tooltip", data_placement = "top", title = "Click to view transection history of this customer" })*@ @*|
                                             @Html.ActionLink("Customer Wise Sale", "CustomerWiseSale", "SOSR", new { custId = item.Id, custName = item.Name }, new { data_toggle = "tooltip", data_placement = "top", title = "Sales, Returns and Profit Gain of This Customer" })*@
                                         </td>
