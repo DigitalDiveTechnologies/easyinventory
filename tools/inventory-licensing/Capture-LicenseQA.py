@@ -68,4 +68,27 @@ def capture(mode, name, password, out):
             assert page.locator("body").get_by_text("Summary",exact=True).count()>0
         page.screenshot(path=out,full_page=True,animations="disabled")
 
+        if mode=="owner":
+            import base64, hashlib, json, secrets
+            config=Path(os.environ["QA_CONFIG"])
+            data=json.loads(config.read_text(encoding="utf-8-sig"))
+            salt=secrets.token_bytes(32)
+            new_password=secrets.token_hex(16)
+            data.update(Username="qa.successor",Salt=base64.b64encode(salt).decode(),
+                        PasswordHash=base64.b64encode(hashlib.pbkdf2_hmac(
+                            "sha256",new_password.encode(),salt,600000)).decode())
+            config.write_text(json.dumps(data),encoding="utf-8")
+            page.goto(base+"/SubscriptionAdmin/Index")
+            assert page.url.endswith("/SubscriptionAdmin/Login")
+            for user,secret in [(name,password),("qa.successor",new_password)]:
+                page.fill("#username",user)
+                page.fill("#password",secret)
+                with page.expect_navigation():
+                    page.get_by_text("Sign in",exact=True).click()
+                if user==name:
+                    assert page.locator(".error").is_visible()
+                else:
+                    assert page.locator(".card.primary strong").inner_text()=="3"
+            print("Owner import, renewal, totals and handover passed")
+
 capture(*sys.argv[1:])

@@ -9,7 +9,7 @@ $issuer = Join-Path $env:GITHUB_WORKSPACE 'tools/inventory-licensing/Issue-Licen
 $private = Join-Path $env:RUNNER_TEMP 'qa-issuer-private.xml'
 $public = Join-Path $env:RUNNER_TEMP 'qa-issuer-public.xml'
 & $issuer -GenerateKey -PrivateKeyPath $private -PublicKeyPath $public
-$key = Get-Content -Raw $public
+$key = [IO.File]::ReadAllText($public)
 $registry = New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP 'qa-license-registry')
 $appData = Join-Path $app 'App_Data'
 New-Item -Type Directory -Force $appData | Out-Null
@@ -169,6 +169,7 @@ function Owner-Screenshot {
   @{ Enabled=$true; Username='qa.owner'; Salt=[Convert]::ToBase64String($salt); PasswordHash=[Convert]::ToBase64String($hash); RegistryPublicKey=$key } | ConvertTo-Json -Compress | Set-Content -Encoding UTF8 -LiteralPath $ownerConfig
   $registryTarget=Join-Path $appData 'InventorySubscriptions'
   New-Item -Type Directory -Force $registryTarget | Out-Null
+  $env:QA_CONFIG=$ownerConfig
   $env:QA_FILES=$registry.FullName
   $old=Join-Path $env:QA_FILES 'expired.txt'
   & $issuer -PrivateKeyPath $private -CustomerId 'qa-license-03' -Months 3 -StartUtc '2020-01-31T00:00:00Z' -OutFile $old
