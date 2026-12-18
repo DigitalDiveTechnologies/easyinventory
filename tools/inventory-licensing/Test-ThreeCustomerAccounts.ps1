@@ -182,16 +182,16 @@ function Owner-Screenshot {
   $ap=$server.CreateElement('application'); $ap.SetAttribute('path','/'); $null=$site.AppendChild($ap)
   $vdir=$server.CreateElement('virtualDirectory'); $vdir.SetAttribute('path','/'); $vdir.SetAttribute('physicalPath',$app); $null=$ap.AppendChild($vdir)
   $bindings=$server.CreateElement('bindings'); $null=$site.AppendChild($bindings)
-  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:44300:'); $null=$bindings.AppendChild($binding)
+  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:44391:'); $null=$bindings.AppendChild($binding)
   $null=$sites.AppendChild($site)
   $hostFile=Join-Path $env:RUNNER_TEMP 'inventory-qa-host.config'
   $server.Save($hostFile)
   $cert=$null; $installed=$false; $ownerProcess=$null
   try {
-    $oldBinding=(& netsh http show sslcert ipport=0.0.0.0:44300 | Out-String)
-    if ($oldBinding -notmatch '(?i)Certificate Hash\s*:') {
+    if ($true) {
+      $null= & netsh http delete sslcert ipport=0.0.0.0:44391 2>$null
       $cert=New-SelfSignedCertificate -DnsName localhost -CertStoreLocation Cert:\LocalMachine\My
-      & netsh http add sslcert ipport=0.0.0.0:44300 "certhash=$($cert.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
+      & netsh http add sslcert ipport=0.0.0.0:44391 "certhash=$($cert.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
       if ($LASTEXITCODE -ne 0) { throw 'Could not bind localhost QA certificate' }
       $installed=$true
     }
@@ -204,7 +204,7 @@ function Owner-Screenshot {
     if (-not (Test-Path (Join-Path $captures '01-owner-three-active.png'))) {
       foreach ($logPath in @($serverStdOut,$serverStdErr)) { if ($logPath -and (Test-Path $logPath)) { Get-Content $logPath -Tail 15 | Write-Output } }
     }
-    if ($installed) { & netsh http delete sslcert ipport=0.0.0.0:44300 | Out-Null }
+    if ($installed) { & netsh http delete sslcert ipport=0.0.0.0:44391 | Out-Null }
     if ($cert) { Remove-Item ("Cert:\LocalMachine\My\"+$cert.Thumbprint) -ErrorAction SilentlyContinue }
     Remove-Item $ownerConfig,$registryTarget -Recurse -Force -ErrorAction SilentlyContinue
   }
