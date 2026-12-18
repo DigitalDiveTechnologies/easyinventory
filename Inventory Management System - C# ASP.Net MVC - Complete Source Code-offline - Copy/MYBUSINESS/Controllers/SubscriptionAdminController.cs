@@ -1,6 +1,7 @@
 using System;
 using System.Configuration;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Web;
 using System.Web.Mvc;
@@ -67,6 +68,9 @@ namespace MYBUSINESS.Controllers
 
             try
             {
+                if (ManagedInventory.Enabled)
+                    return View("Managed", ManagedInventory.DirectoryMap().Values.Distinct()
+                        .OrderBy(id => id).ToDictionary(id => id, id => ManagedInventory.History(id)));
                 var registry = SubscriptionRegistry.Load(Server.MapPath("~/App_Data/InventorySubscriptions"),
                     config.RegistryPublicKey, DateTimeOffset.UtcNow);
                 return View(registry);
@@ -77,8 +81,33 @@ namespace MYBUSINESS.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        public ActionResult Manage()
+        {
+            NoStore();
+            var config = Configuration();
+            if (!ManagedInventory.Enabled || config == null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+            int revision, duration;
+            if (!Int32.TryParse(Request.Form["revision"], out revision) ||
+                !ManagedInventory.DirectoryMap().Values.Contains(Request.Form["customer"]))
+                return new HttpStatusCodeResult(400);
+            Int32.TryParse(Request.Form["amount"], out duration);
+            try
+            {
+                TempData["Result"] = ManagedInventory.Apply(Request.Form["customer"], revision,
+                    Request.Form["operation"], Request.Form.GetValues("grant"), duration,
+                    Request.Form["unit"], config.Username);
+                return RedirectToAction("Index");
+            }
+            catch (IOException) { return Unavailable(); }
+            catch (UnauthorizedAccessException) { return Unavailable(); }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult Record()
         {
+            if (ManagedInventory.Enabled) return HttpNotFound();
             NoStore();
             var config = Configuration();
             if (config == null) return HttpNotFound();
@@ -108,7 +137,7 @@ namespace MYBUSINESS.Controllers
         private OwnerPortalCredentials Configuration()
         {
             var settings = ConfigurationManager.AppSettings;
-            if (!Request.IsSecureConnection || settings["Inventory.LicensingMode"] != null
+            if (!Request.IsSecureConnection || (!ManagedInventory.Enabled && settings["Inventory.LicensingMode"] != null)
                 || settings["Inventory.CustomerId"] != null || settings["Inventory.LicensePublicKey"] != null)
                 return null;
             return OwnerPortalCredentials.Load(Server.MapPath("~/App_Data/InventoryOwnerPortal.json"));

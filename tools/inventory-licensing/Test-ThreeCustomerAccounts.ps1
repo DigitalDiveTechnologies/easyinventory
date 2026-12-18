@@ -158,7 +158,7 @@ function Write-LabConfig($fixture) {
   }
   $config.Save($configPath)
 }
-function Owner-Screenshot {
+function Owner-Screenshot($managed=$false) {
   Write-LabConfig $fixtures[0]
   $ownerPass=[Guid]::NewGuid().ToString('N')
   $salt=[byte[]]::new(32)
@@ -171,11 +171,36 @@ function Owner-Screenshot {
   New-Item -Type Directory -Force $registryTarget | Out-Null
   $env:QA_CONFIG=$ownerConfig
   $env:QA_FILES=$registry.FullName
+  if ($managed) {
+    [xml]$cfg=Get-Content -Raw $configPath
+    $cfg.configuration.connectionStrings.RemoveAll()
+    foreach ($f in $fixtures[0..1]) {
+      $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($f.Db);Integrated Security=True;Connect Timeout=20"
+      $node=$cfg.CreateElement('add')
+      $node.SetAttribute('name','Inventory.'+$f.Id)
+      $node.SetAttribute('providerName','System.Data.EntityClient')
+      $node.SetAttribute('connectionString',$meta+'"'+$db+'"')
+      $null=$cfg.configuration.connectionStrings.AppendChild($node)
+      $node=$cfg.CreateElement('add')
+      $node.SetAttribute('key','Inventory.Users.'+$f.Id)
+      $node.SetAttribute('value',$f.Admin)
+      $null=$cfg.configuration.appSettings.AppendChild($node)
+    }
+    $node=$cfg.CreateElement('add')
+    $node.SetAttribute('key','Inventory.LicensingMode')
+    $node.SetAttribute('value','Managed')
+    $null=$cfg.configuration.appSettings.AppendChild($node)
+    $cfg.Save($configPath)
+    New-Item -Type Directory (Join-Path $appData 'ManagedInventory') | Out-Null
+    $env:QA_A=$fixtures[0].Password
+    $env:QA_B=$fixtures[1].Password
+  } else {
   $old=Join-Path $env:QA_FILES 'expired.txt'
   & $issuer -PrivateKeyPath $private -CustomerId 'qa-license-03' -Months 3 -StartUtc '2020-01-31T00:00:00Z' -OutFile $old
   & $issuer -PrivateKeyPath $private -CustomerId 'qa-license-03' -Months 12 -RenewFromLicense $old -OutFile (Join-Path $env:QA_FILES 'restart.txt')
   & $issuer -PrivateKeyPath $private -CustomerId 'qa-license-01' -Months 6 -RenewFromLicense (Join-Path $env:QA_FILES 'qa-license-01.license') -OutFile (Join-Path $env:QA_FILES 'extend.txt')
   'bad.signature' | Set-Content (Join-Path $env:QA_FILES 'bad.txt')
+  }
   $documents=[Environment]::GetFolderPath('MyDocuments')
   $root=Split-Path $iis
   $candidate=@((Join-Path $documents 'IISExpress/config/applicationhost.config'),(Join-Path $root 'AppServer/applicationhost.config')) | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -208,7 +233,11 @@ function Owner-Screenshot {
     $serverStdOut=Join-Path $env:RUNNER_TEMP 'owner-iis-output.txt'
     $serverStdErr=Join-Path $env:RUNNER_TEMP 'owner-iis-error.txt'
     $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/siteid:31','/systray:false','/trace:error') -PassThru -RedirectStandardOutput $serverStdOut -RedirectStandardError $serverStdErr
+    if ($managed) {
+      Screenshot 'managed' 'qa.owner' $ownerPass 'owner-managed.png'
+    } else {
     Screenshot 'owner' 'qa.owner' $ownerPass '01-owner-three-active.png'
+    }
   } finally {
     if ($ownerProcess -and -not $ownerProcess.HasExited) { Stop-Process -Id $ownerProcess.Id -Force; $ownerProcess.WaitForExit() }
     if (-not (Test-Path (Join-Path $captures '01-owner-three-active.png'))) {
@@ -284,6 +313,21 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
     Write-Output ("End-to-end admin checks passed for {0}" -f $f.Id)
   }
   Owner-Screenshot
+  # Publish the same project once to one temporary directory for both managed entry points.
+  $published=Join-Path $env:RUNNER_TEMP 'managed-published'
+  msbuild $project[0].FullName /t:WebPublish /p:Configuration=Release /p:WebPublishMethod=FileSystem "/p:PublishUrl=$published" /p:MvcBuildViews=false /v:quiet
+  if ($LASTEXITCODE) { throw 'QA publish failed' }
+  foreach ($file in 'Views/UserManagement/Login.cshtml','Views/SubscriptionAdmin/Login.cshtml','Views/SubscriptionAdmin/Managed.cshtml','bin/MYBUSINESS.dll') {
+    if (!(Test-Path (Join-Path $published $file))) { throw "Missing published content $file" }
+  }
+  $previousApp=$app
+  $app=$published
+  $appData=Join-Path $app 'App_Data'
+  New-Item -Type Directory -Force $appData | Out-Null
+  $configPath=Join-Path $app 'Web.config'
+  $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
+  Owner-Screenshot $true
+  Remove-Item $previousApp -Recurse -Force
 } finally {
   & $sqlExe stop InventoryQATemp -k | Out-Null
   & $sqlExe delete InventoryQATemp | Out-Null

@@ -17,6 +17,19 @@ namespace LMSMYBUSINESS.Models
                 return;
 
             var context = filterContext.HttpContext;
+            if (ManagedInventory.Enabled)
+            {
+                context.Response.Cache.SetCacheability(HttpCacheability.NoCache);
+                context.Response.Cache.SetNoStore();
+                var method = filterContext.ActionDescriptor as ReflectedActionDescriptor;
+                if (method == null || !ManagedInventory.Authorize(
+                    method.ControllerDescriptor.ControllerName, method.MethodInfo.Name))
+                {
+                    context.Response.TrySkipIisCustomErrors = true;
+                    filterContext.Result = new HttpStatusCodeResult(403);
+                }
+                return;
+            }
             if (!HasActiveLicense(context))
             {
                 context.Response.StatusCode = 403;

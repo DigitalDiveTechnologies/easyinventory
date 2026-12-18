@@ -5,10 +5,10 @@ from playwright.sync_api import sync_playwright, Error
 def capture(mode, name, password, out):
     with sync_playwright() as p:
         browser=p.chromium.launch(channel="msedge", headless=True)
-        context=browser.new_context(viewport={"width":1440,"height":990},ignore_https_errors=(mode=="owner"))
+        context=browser.new_context(viewport={"width":1440,"height":990},ignore_https_errors=(mode in ("owner","managed")))
         page=context.new_page()
-        base="https://localhost:44391" if mode=="owner" else "http://localhost:48744"
-        path="/SubscriptionAdmin/Login" if mode=="owner" else "/UserManagement/Login"
+        base="https://localhost:44391" if mode in ("owner","managed") else "http://localhost:48744"
+        path="/SubscriptionAdmin/Login" if mode in ("owner","managed") else "/UserManagement/Login"
         last_error=''
         for _ in range(15):
             try:
@@ -25,13 +25,16 @@ def capture(mode, name, password, out):
             page.screenshot(path=out)
             return
         assert response.status==200, (response.status, page.title(), page.locator('body').inner_text()[:280])
-        user_field="username" if mode=="owner" else "Login"
-        pass_field="password" if mode=="owner" else "Password"
+        user_field="username" if mode in ("owner","managed") else "Login"
+        pass_field="password" if mode in ("owner","managed") else "Password"
         page.locator(f'input[name="{user_field}"]').fill(name)
         page.locator(f'input[name="{pass_field}"]').fill(password)
         with page.expect_navigation(wait_until="load",timeout=30000):
             page.locator('button[type="submit"], input[type="submit"]').first.click()
-        if mode=="owner":
+        if mode=="managed":
+            managed_test(browser,page,base,Path(out))
+            return
+        if mode in ("owner","managed"):
             assert page.get_by_role("heading",name="Customer subscriptions").is_visible()
             import os
             folder=Path(os.environ["QA_FILES"])
@@ -68,7 +71,7 @@ def capture(mode, name, password, out):
             assert page.locator("body").get_by_text("Summary",exact=True).count()>0
         page.screenshot(path=out,full_page=True,animations="disabled")
 
-        if mode=="owner":
+        if mode in ("owner","managed"):
             import base64, hashlib, json, secrets
             config=Path(os.environ["QA_CONFIG"])
             data=json.loads(config.read_text(encoding="utf-8-sig"))
@@ -90,5 +93,97 @@ def capture(mode, name, password, out):
                 else:
                     assert page.locator(".card.primary strong").inner_text()=="3"
             print("Owner import, renewal, totals and handover passed")
+
+def managed_test(browser, page, base, out):
+    import os, calendar, datetime as dt
+    def check(p):
+        if p.locator("h1").first.inner_text() != "Managed licenses":
+            raise AssertionError(p.title()[:150])
+    check(page)
+    def section(n):
+        return page.locator(f"#qa-license-0{n}")
+    def submit(n,operation):
+        with page.expect_navigation():
+            section(n).locator(f'button[value="{operation}"]').click()
+        check(page)
+        message=page.locator('[role=status]').inner_text()
+        assert "recorded" in message,message
+    def edit(n,changes,op="Permissions"):
+        box=section(n)
+        box.locator(".editor summary").click()
+        for grant,checked in changes.items():
+            box.locator(f'input[value="{grant}"]').set_checked(checked)
+        if op=="Issue":
+            box.locator('input[name=amount]').fill("14")
+            box.locator('select').select_option("days")
+        if n==2 and op=="Issue":
+            assert "3 selected" in box.locator("output").inner_text()
+            page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True)
+        submit(n,op)
+    edit(1,{"sales.View":True},"Issue")
+    edit(2,{"purchases.View":True,"purchases.Add":True,"purchases.Print":True},"Issue")
+    def login(n,secret):
+        p=browser.new_context(ignore_https_errors=True,viewport={"width":1440,"height":990}).new_page()
+        p.goto(base+"/UserManagement/Login")
+        p.fill("#Login",f"qa-admin-0{n}")
+        p.fill("#Password",secret)
+        with p.expect_navigation():
+            p.locator('button[type=submit],input[type=submit]').first.click()
+        return p
+    assert "Login" in login(1,os.environ["QA_B"]).url
+    a,b=login(1,os.environ["QA_A"]),login(2,os.environ["QA_B"])
+    def route(p,path,status=403,post=False):
+        call=p.request.post if post else p.request.get
+        r=call(base+path)
+        assert r.status==status,(path,r.status,r.text().partition("<title>")[2][:120])
+    for p,own,other in [(a,"SOSR","POPR"),(b,"POPR","SOSR")]:
+        assert "Workspace" in p.url,(p.url,p.title())
+        assert p.locator(f'.sidebar-menu a[href="/{own}/Index"]').count()==1,p.title()
+        assert not p.locator(f'.sidebar-menu a[href*="/{other}/"]').count()
+        route(p,f"/{other}/Index?customer=qa-license-02")
+        route(p,f"/{other}/SearchData")
+        route(p,f"/{other}/Create",post=True)
+        route(p,"/SubscriptionAdmin/Index",200)
+        assert "Owner portal sign-in" in p.request.get(base+"/SubscriptionAdmin/Index").text()
+        r=p.goto(base+"/"+own+"/Index")
+        assert r.status==200,(r.status,p.title())
+        assert p.locator("#create"+own).count()==int(p==b)
+        p.screenshot(path=str(out.with_name(own+"-managed.png")),full_page=True)
+    route(a,"/SOSR/Create")
+    route(a,"/SOSR/Create",post=True)
+    route(a,"/SOSR/PrintSO3?id=1")
+    route(b,"/POPR/Create?IsReturn=false",200)
+    route(b,"/POPR/Edit",post=True)
+    def expiry():
+        return int(section(1).locator("time").get_attribute("data-expiry"))
+    original=expiry()
+    edit(1,{"sales.Add":True})
+    assert expiry()==original
+    route(a,"/SOSR/Create?IsReturn=false",200)
+    edit(1,{"sales.Add":False})
+    route(a,"/SOSR/Create")
+    submit(1,"Block")
+    route(a,"/SOSR/Index")
+    route(b,"/POPR/Index",200)
+    page.screenshot(path=str(out.with_name("owner-blocked.png")),full_page=True)
+    for unit in ("days","months","years"):
+        before=dt.datetime.fromtimestamp(expiry(),dt.timezone.utc)
+        section(1).locator("select").select_option(unit)
+        submit(1,"Renew")
+        if unit=="days":
+            expected=before+dt.timedelta(days=1)
+        else:
+            year=before.year+int(unit=="years" or before.month==12)
+            month=before.month if unit=="years" else before.month%12+1
+            expected=before.replace(year=year,month=month,day=min(before.day,calendar.monthrange(year,month)[1]))
+        assert expiry()==int(expected.timestamp())
+        route(a,"/SOSR/Index")
+    submit(1,"Unblock")
+    route(a,"/SOSR/Index",200)
+    route(a,"/SOSR/Create")
+    route(b,"/POPR/Index",200)
+    section(1).locator("details").last.locator("summary").click()
+    page.screenshot(path=str(out),full_page=True)
+    print("Managed PASS: login isolation, feature navigation and routes, permission update, block, days/months/years, unblock")
 
 capture(*sys.argv[1:])

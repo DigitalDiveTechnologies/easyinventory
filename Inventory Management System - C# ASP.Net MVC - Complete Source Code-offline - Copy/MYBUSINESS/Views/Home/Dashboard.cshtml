@@ -94,7 +94,10 @@
 
         <div class="col-sm-1">
             @*<button type="submit" id="CreateSO" class="btn btn-info add-new"><i class="fa fa-plus"></i>Save & Print</button>*@
-            <a href="#" id="printMe" class="btn btn-info "><i class=""></i> Print</a>
+            @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("summary.Print"))
+    {
+        <a href="#" id="printMe" class="btn btn-info "><i class=""></i> Print</a>
+    }
         </div>
 
     </div>

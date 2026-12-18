@@ -589,6 +589,7 @@ namespace MYBUSINESS.Controllers
                     maxId += 1;
                     Customer.Id = maxId;
                     Customer.Balance = sO.Balance;
+                    if (!MYBUSINESS.CustomClasses.ManagedInventory.Can("customers.Add")) return new HttpStatusCodeResult(403);
                     db.Customers.Add(Customer);
                     //db.SaveChanges();
                 }
@@ -754,7 +755,8 @@ namespace MYBUSINESS.Controllers
             }
 
             //return PrintSO3(SOId);
-            return RedirectToAction("PrintSO3", new { id = SOId });
+            if (!MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Print")) return RedirectToAction("Index");
+                return RedirectToAction("PrintSO3", new { id = SOId });
             //SaleOrderViewModel saleOrderViewModel = new SaleOrderViewModel();
             //saleOrderViewModel.Customers = db.Customers;
             //saleOrderViewModel.Products = db.Products;
@@ -1075,6 +1077,7 @@ namespace MYBUSINESS.Controllers
 
                     customer.Id = maxId;
                     //customer.Balance = newSO.Balance;
+                    if (!MYBUSINESS.CustomClasses.ManagedInventory.Can("customers.Add")) return new HttpStatusCodeResult(403);
                     db.Customers.Add(customer);
                 }
                 else

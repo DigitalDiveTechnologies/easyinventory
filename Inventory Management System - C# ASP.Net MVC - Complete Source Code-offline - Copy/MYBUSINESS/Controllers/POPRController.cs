@@ -306,6 +306,7 @@ namespace MYBUSINESS.Controllers
                     maxId += 1;
                     Supplier.Id = maxId;
                     Supplier.Balance = pO.Balance;
+                    if (!MYBUSINESS.CustomClasses.ManagedInventory.Can("suppliers.Add")) return new HttpStatusCodeResult(403);
                     db.Suppliers.Add(Supplier);
                     //db.SaveChanges();
                 }
@@ -434,6 +435,7 @@ namespace MYBUSINESS.Controllers
                 string POId = string.Join("-", ASCIIEncoding.ASCII.GetBytes(Encryption.Encrypt(pO.Id, "BZNS")));
                 //return PrintSO(POId);
                 //return PrintSO3(POId);
+                if (!MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Print")) return RedirectToAction("Index");
                 return RedirectToAction("PrintSO3", new { id = POId });
                 //return RedirectToAction("Index");
             }
@@ -627,6 +629,7 @@ namespace MYBUSINESS.Controllers
 
                     supplier.Id = maxId;
                     //supplier.Balance = newPO.Balance;
+                    if (!MYBUSINESS.CustomClasses.ManagedInventory.Can("suppliers.Add")) return new HttpStatusCodeResult(403);
                     db.Suppliers.Add(supplier);
                 }
                 else

@@ -1,0 +1,139 @@
+@using MYBUSINESS.CustomClasses
+@using System.Linq
+@model System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<MYBUSINESS.CustomClasses.Policy>>
+@{
+    Layout = null;
+    var issued = Model.Values.Where(v => v.Count > 0).Select(v => v.Last()).ToList();
+    var now = DateTimeOffset.UtcNow;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Inventory subscriptions | Owner portal</title>
+    <style>
+        :root{color-scheme:light;font:16px/1.5 system-ui,sans-serif;color:#142338;background:#f3f6f9}
+        *{box-sizing:border-box}body{margin:0}header{background:#16304a;color:#fff;padding:1rem 5vw}
+        main{max-width:1050px;margin:auto;padding:2rem 1.25rem}h1{margin:0;font-size:clamp(1.75rem,4vw,2.5rem)}
+        p{margin:.4rem 0 1.2rem}.muted{color:#465b70}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:1rem;margin:1rem 0 2rem}
+        .card,.tablebox{background:#fff;border:1px solid #d8e2ec;border-radius:.75rem;padding:1rem}
+        .card strong{display:block;font-size:2rem;line-height:1.15}.primary{border-color:#3b8075;background:#eaf7f4}
+        .tablebox{overflow:auto}h2{font-size:1.2rem;margin:0 0 .75rem}table{width:100%;min-width:30rem;border-collapse:collapse;text-align:left}
+        td,th{padding:.75rem;border-bottom:1px solid #e2e8ef}th{color:#354b62}.status{border-radius:1rem;padding:.25rem .6rem;background:#edf1f5;display:inline-block;font-size:.9rem}.status.active{background:#d8f1e8;color:#114943}.notice{padding:.7rem;background:#fff2cb;border-radius:.5rem}
+        .entry{margin-top:1.5rem}.entry form{display:flex;flex-wrap:wrap;gap:1rem;align-items:end}
+        .entry label{display:grid;gap:.3rem;max-width:100%}
+        .entry input,.entry select,.entry button{padding:.6rem;max-width:100%;border:1px solid #8294a6;border-radius:.35rem;font:inherit}
+        .entry button{background:#16304a;color:white;cursor:pointer}
+        .license{margin:1rem 0}summary,button{cursor:pointer;font-weight:600}
+        .controls,.row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin:.6rem 0}
+        button,select,input[type=number]{border:1px solid #b5c5d1;border-radius:.4rem;font:inherit;padding:.45rem .8rem}
+        button{background:#16304a;color:white}button[value=Block]{background:#8f3030}
+        input[type=number]{width:6rem}input[type=checkbox]{accent-color:#13695f}
+        .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.7rem}
+        fieldset{border:1px solid #d8e2ec;border-radius:.5rem;min-width:0}legend{font-weight:600}
+        label{display:inline-block;margin-right:.5rem}output{display:block;margin:1rem 0;padding:.8rem;border-radius:.5rem;background:#eaf7f4}
+        details{margin-top:1rem}small{display:block;overflow-wrap:anywhere}
+    </style>
+</head>
+<body>
+<header>Digital Dive Inventory · Private owner portal</header>
+<main>
+    @using (Html.BeginForm("Logout","SubscriptionAdmin",FormMethod.Post))
+    {
+        @Html.AntiForgeryToken()
+        <button style="float:right">Sign out</button>
+    }
+    <h1>Managed licenses</h1>
+    <p class="muted">Changes apply to the next customer request, including open sessions. All times are UTC.</p>
+    @if (TempData["Result"] != null) { <p class="notice" role="status">@TempData["Result"]</p> }
+    <div class="cards">
+        <div class="card primary">Active<strong>@issued.Count(p => p.Active)</strong></div>
+        <div class="card">Blocked<strong>@issued.Count(p => p.Blocked)</strong></div>
+        <div class="card">Expired, unblocked<strong>@issued.Count(p => !p.Blocked && p.End <= now)</strong></div>
+        <div class="card">Total issued<strong>@issued.Count</strong></div>
+    </div>
+    @foreach (var pair in Model)
+    {
+        var current = pair.Value.LastOrDefault();
+        var state = current == null ? "Unissued" : current.Blocked ? (current.End <= now ? "Blocked · expired" : "Blocked") : current.Active ? "Active" : "Expired";
+        <section class="tablebox license" id="@pair.Key">
+            <div class="row"><h2>@pair.Key</h2><span class="status @(state == "Active" ? "active" : "")">@state</span>
+            @if (current != null)
+            {
+                <span>Expires <time data-expiry="@current.Expiry">@current.End.ToString("dd MMM yyyy HH:mm:ss")</time> UTC · Revision @current.Revision</span>
+            }
+            </div>
+            @if (current != null)
+            {
+                <p>@current.Grants.Split(',').Length permissions · @current.Grants.Replace(",", ", ")</p>
+                using (Html.BeginForm("Manage","SubscriptionAdmin",FormMethod.Post))
+                {
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="customer" value="@pair.Key" />
+                    <input type="hidden" name="revision" value="@pair.Value.Count" />
+                    <div class="controls">
+                        <label>Extend by <input type="number" name="amount" min="1" value="1" required /></label>
+                        <select name="unit" aria-label="Renewal unit"><option>days</option><option>months</option><option>years</option></select>
+                        <button name="operation" value="Renew">Renew</button>
+                        <button name="operation" value="@(current.Blocked ? "Unblock" : "Block")" formnovalidate>@(current.Blocked ? "Unblock" : "Block")</button>
+                    </div>
+                    <small>Renewal preserves permissions and any block. It extends from expiry, or from now if expired.</small>
+                }
+            }
+            <details class="editor">
+                <summary>@(current == null ? "Issue license" : "Edit permissions without changing dates")</summary>
+                <p class="muted">Select View before other actions. Sales and Purchases include returns. Payments require Sales. Dashboard and Summary require both Sales and Purchases.</p>
+                @using (Html.BeginForm("Manage","SubscriptionAdmin",FormMethod.Post))
+                {
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="customer" value="@pair.Key" />
+                    <input type="hidden" name="revision" value="@pair.Value.Count" />
+                    if (current == null)
+                    {
+                        <label>Duration <input type="number" name="amount" min="1" value="1" required /></label>
+                        <select name="unit" aria-label="Issue unit"><option>days</option><option selected>months</option><option>years</option></select>
+                    }
+                    <div class="grid">
+                    @foreach (var module in Feature.Catalog)
+                    {
+                        <fieldset><legend>@module.Label</legend>
+                        @foreach (var op in module.Actions)
+                        {
+                            var grant = module.Id + "." + op;
+                            <label><input type="checkbox" name="grant" value="@grant" checked="@(current != null && current.Has(grant))" /> @op</label>
+                        }
+                        </fieldset>
+                    }
+                    </div>
+                    <output aria-live="polite"></output>
+                    <button name="operation" value="@(current == null ? "Issue" : "Permissions")">@(current == null ? "Issue license" : "Save permissions")</button>
+                }
+            </details>
+            <details><summary>Change history (@pair.Value.Count)</summary>
+            @foreach (var row in pair.Value.AsEnumerable().Reverse())
+            {
+                <p>@DateTimeOffset.FromUnixTimeSeconds(row.Changed).ToString("u") · @row.Actor · @row.Event · expires @row.End.ToString("u") · @(row.Blocked ? "blocked" : "unblocked")
+                <small>@row.Grants</small></p>
+            }
+            </details>
+        </section>
+    }
+    <p>Maximum per issue or renewal is 3650 days, 120 months or 10 years, with coverage limited to 20 years ahead.</p>
+</main>
+<script>
+document.querySelectorAll('.editor form').forEach(function(form){
+    function review(){
+        var selected = Array.from(form.querySelectorAll('input:checked'));
+        var labels = selected.map(function(input){
+            return input.closest('fieldset').querySelector('legend').textContent + ' ' + input.parentNode.textContent.trim();
+        });
+        form.querySelector('output').textContent = labels.length + ' selected · ' + labels.join(', ');
+    }
+    form.addEventListener('change', review);
+    review();
+});
+</script>
+</body>
+</html>
