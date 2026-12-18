@@ -29,6 +29,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           msbuild $solution.FullName /m /p:Configuration=Release /p:MvcBuildViews=false
           exit $LASTEXITCODE
+      - name: Install browser test library
+        run: python -m pip install playwright
       - name: Verify owner registry, then sign in as each customer admin
         shell: powershell
         run: ./tools/inventory-licensing/Test-ThreeCustomerAccounts.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inventory-qa-screenshots
+          path: qa-screenshots/*.png
+          if-no-files-found: warn
