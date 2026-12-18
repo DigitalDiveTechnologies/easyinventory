@@ -7,16 +7,18 @@ def capture(mode, name, password, out):
         browser=p.chromium.launch(channel="msedge", headless=True)
         context=browser.new_context(viewport={"width":1440,"height":990},ignore_https_errors=(mode=="owner"))
         page=context.new_page()
-        base="https://127.0.0.1:44300" if mode=="owner" else "http://localhost:48744"
+        base="https://127.0.0.1:44391" if mode=="owner" else "http://localhost:48744"
         path="/SubscriptionAdmin/Login" if mode=="owner" else "/UserManagement/Login"
+        last_error=''
         for _ in range(15):
             try:
                 response=page.goto(base+path,wait_until="domcontentloaded",timeout=5000)
                 break
-            except Error:
+            except Error as e:
+                last_error=str(e).splitlines()[0]
                 page.wait_for_timeout(750)
         else:
-            raise RuntimeError("Local QA web app not ready")
+            raise RuntimeError('Local QA web app not ready: '+ last_error)
         if mode=="deny":
             assert response.status==403
             assert "check or renew your subscription" in page.locator("body").inner_text()
