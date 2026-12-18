@@ -182,7 +182,7 @@ function Owner-Screenshot {
   $ap=$server.CreateElement('application'); $ap.SetAttribute('path','/'); $null=$site.AppendChild($ap)
   $vdir=$server.CreateElement('virtualDirectory'); $vdir.SetAttribute('path','/'); $vdir.SetAttribute('physicalPath',$app); $null=$ap.AppendChild($vdir)
   $bindings=$server.CreateElement('bindings'); $null=$site.AppendChild($bindings)
-  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:44300:localhost'); $null=$bindings.AppendChild($binding)
+  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:44300:'); $null=$bindings.AppendChild($binding)
   $null=$sites.AppendChild($site)
   $hostFile=Join-Path $env:RUNNER_TEMP 'inventory-qa-host.config'
   $server.Save($hostFile)
@@ -195,10 +195,15 @@ function Owner-Screenshot {
       if ($LASTEXITCODE -ne 0) { throw 'Could not bind localhost QA certificate' }
       $installed=$true
     }
-    $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/site:InventoryQA','/systray:false') -PassThru
+    $serverStdOut=Join-Path $env:RUNNER_TEMP 'owner-iis-output.txt'
+    $serverStdErr=Join-Path $env:RUNNER_TEMP 'owner-iis-error.txt'
+    $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/siteid:31','/systray:false','/trace:error') -PassThru -RedirectStandardOutput $serverStdOut -RedirectStandardError $serverStdErr
     Screenshot 'owner' 'qa.owner' $ownerPass '01-owner-three-active.png'
   } finally {
     if ($ownerProcess -and -not $ownerProcess.HasExited) { Stop-Process -Id $ownerProcess.Id -Force; $ownerProcess.WaitForExit() }
+    if (-not (Test-Path (Join-Path $captures '01-owner-three-active.png'))) {
+      foreach ($logPath in @($serverStdOut,$serverStdErr)) { if ($logPath -and (Test-Path $logPath)) { Get-Content $logPath -Tail 15 | Write-Output } }
+    }
     if ($installed) { & netsh http delete sslcert ipport=0.0.0.0:44300 | Out-Null }
     if ($cert) { Remove-Item ("Cert:\LocalMachine\My\"+$cert.Thumbprint) -ErrorAction SilentlyContinue }
     Remove-Item $ownerConfig,$registryTarget -Recurse -Force -ErrorAction SilentlyContinue
