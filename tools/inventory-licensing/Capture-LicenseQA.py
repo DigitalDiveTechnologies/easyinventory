@@ -152,6 +152,8 @@ def managed_test(browser, page, base, out):
     route(a,"/SOSR/Create")
     route(a,"/SOSR/Create",post=True)
     route(a,"/SOSR/PrintSO3?id=1")
+    route(a,"/SOSR/PrintSO2?id=1")
+    route(b,"/POPR/PrintSO2?id=1")
     route(b,"/POPR/Create?IsReturn=false",200)
     route(b,"/POPR/Edit",post=True)
     def expiry():

@@ -173,14 +173,15 @@ function Owner-Screenshot($managed=$false) {
   $env:QA_FILES=$registry.FullName
   if ($managed) {
     [xml]$cfg=Get-Content -Raw $configPath
-    $cfg.configuration.connectionStrings.RemoveAll()
+    $connections=$cfg.SelectSingleNode("/configuration/connectionStrings")
+    $connections.RemoveAll()
     foreach ($f in $fixtures[0..1]) {
       $db="Data Source=(localdb)\InventoryQATemp;Initial Catalog=$($f.Db);Integrated Security=True;Connect Timeout=20"
       $node=$cfg.CreateElement('add')
       $node.SetAttribute('name','Inventory.'+$f.Id)
       $node.SetAttribute('providerName','System.Data.EntityClient')
       $node.SetAttribute('connectionString',$meta+'"'+$db+'"')
-      $null=$cfg.configuration.connectionStrings.AppendChild($node)
+      $null=$connections.AppendChild($node)
       $node=$cfg.CreateElement('add')
       $node.SetAttribute('key','Inventory.Users.'+$f.Id)
       $node.SetAttribute('value',$f.Admin)
@@ -306,7 +307,43 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
   }
   # Publish the same project once to one temporary directory for both managed entry points.
   $published=Join-Path $env:RUNNER_TEMP 'managed-published'
-  msbuild $project[0].FullName /t:WebPublish /p:Configuration=Release /p:ExcludeApp_Data=true /p:WebPublishMethod=FileSystem "/p:PublishUrl=$published" /p:MvcBuildViews=false /v:quiet
+  # Mirror deploy-inventory.yml's filesystem publish, without any deployment access.
+  $publishUrl=$published+'\'
+$dropMissing = Join-Path $env:RUNNER_TEMP 'DropMissingPublishFiles.targets'
+@'
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Target Name="DropMissingPublishFiles" BeforeTargets="BeforeBuild">
+    <ItemGroup>
+      <_MissingContent Include="@(Content)" Condition="!Exists('%(FullPath)')" />
+      <_MissingNone Include="@(None)" Condition="!Exists('%(FullPath)')" />
+      <Content Remove="@(_MissingContent)" />
+      <None Remove="@(_MissingNone)" />
+    </ItemGroup>
+    <Message Importance="high" Text="Skipped Content and None items that are not on disk, then published the files that exist." />
+  </Target>
+</Project>
+'@ | Set-Content -LiteralPath $dropMissing -Encoding UTF8
+
+msbuild $project[0].FullName `
+  /m `
+  /t:Rebuild `
+  /p:Configuration=Release `
+  /p:Platform=AnyCPU `
+  /p:DeployOnBuild=true `
+  /p:PublishProfile=ReleaseFileSystem `
+  /p:WebPublishMethod=FileSystem `
+  /p:PublishDir=$publishUrl `
+  /p:publishUrl=$publishUrl `
+  /p:DeleteExistingFiles=false `
+  /p:ExcludeApp_Data=true `
+  /p:PrecompileBeforePublish=false `
+  /p:MvcBuildViews=false `
+  /p:AutoParameterizationWebConfigConnectionStrings=false `
+  /p:TransformWebConfigEnabled=false `
+  /p:CustomAfterMicrosoftCommonTargets=$dropMissing `
+  /nologo `
+  /verbosity:minimal
+
   if ($LASTEXITCODE) { throw 'QA publish failed' }
   foreach ($file in 'Views/UserManagement/Login.cshtml','Views/SubscriptionAdmin/Login.cshtml','Views/SubscriptionAdmin/Managed.cshtml','bin/MYBUSINESS.dll') {
     if (!(Test-Path (Join-Path $published $file))) { throw "Missing published content $file" }

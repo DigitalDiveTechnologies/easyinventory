@@ -84,7 +84,7 @@
             }
             <details class="editor">
                 <summary>@(current == null ? "Issue license" : "Edit permissions without changing dates")</summary>
-                <p class="muted">Select View before other actions. Sales and Purchases include returns. Payments require Sales. Dashboard and Summary require both Sales and Purchases.</p>
+                <p class="muted">Select View before other actions. Sales and Purchases include returns. Payments require Sales. Stock Summary, Dashboard and Summary require both Sales and Purchases. Dashboard also requires Products, Customers and Suppliers.</p>
                 @using (Html.BeginForm("Manage","SubscriptionAdmin",FormMethod.Post))
                 {
                     @Html.AntiForgeryToken()

@@ -62,8 +62,12 @@ namespace MYBUSINESS.CustomClasses
             bool sales = Array.IndexOf(grants, "sales.View") >= 0;
             bool purchases = Array.IndexOf(grants, "purchases.View") >= 0;
             if (!sales && Array.IndexOf(grants, "payments.View") >= 0) return false;
-            if (!sales || !purchases)
-                return Array.IndexOf(grants, "dashboard.View") < 0 && Array.IndexOf(grants, "summary.View") < 0;
+            if ((!sales || !purchases) && (Array.IndexOf(grants, "stock.View") >= 0 ||
+                Array.IndexOf(grants, "dashboard.View") >= 0 || Array.IndexOf(grants, "summary.View") >= 0))
+                return false;
+            if (Array.IndexOf(grants, "dashboard.View") >= 0 &&
+                new[] { "products.View", "customers.View", "suppliers.View" }.Any(g => !grants.Contains(g)))
+                return false;
             return true;
         }
     }
@@ -189,7 +193,7 @@ namespace MYBUSINESS.CustomClasses
                 if (operation == "Issue" || operation == "Permissions")
                 {
                     next.Grants = String.Join(",", grants ?? new string[0]);
-                    if (!Feature.Valid(next.Grants)) return "Select View before actions. Payments require Sales. Combined reports require Sales and Purchases.";
+                    if (!Feature.Valid(next.Grants)) return "Select View before actions. Payments require Sales. Combined reports require Sales and Purchases. Dashboard also requires Products, Customers and Suppliers.";
                     if (old != null && next.Grants == old.Grants) return "Permissions unchanged.";
                 }
                 if (operation == "Issue" || operation == "Renew")
