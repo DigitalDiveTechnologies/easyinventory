@@ -23,6 +23,17 @@
             thead { display: table-header-group; }
             tr { break-inside: avoid; }
         }
+        body { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        .totals { break-inside: avoid; }
+        @@media screen {
+            html { background: #edf3fa; }
+            body { background: white; padding: clamp(16px,4vw,42px); color: #18283f; font-family: system-ui,sans-serif; }
+            h2 { border-top: 3px solid #1658b8; padding-top: 1em; }
+            th { background: #edf3fa; }
+            .print-controls { background: #1658b8; color: white; padding: 12px 18px; border: 0; border-radius: 7px; cursor: pointer; }
+            .invoice-lines { overflow-x: auto; }
+            .invoice-lines table { min-width: 580px; }
+        }
     </style>
 </head>
 <body>
@@ -38,7 +49,7 @@
     <p>Date: @String.Format("{0:dd MMM yyyy HH:mm}", Model.Date)</p>
     <p>@Model.PartyLabel: @Model.PartyName</p>
     <p>@Model.PartyAddress</p>
-    <table>
+    <div class="invoice-lines" tabindex="0" role="region" aria-label="Invoice items"><table>
         <thead>
             <tr><th>Product</th><th>Type</th><th>Quantity</th><th>Unit</th><th class="amount">Price per piece</th><th class="amount">Amount</th></tr>
         </thead>
@@ -55,7 +66,7 @@
                 </tr>
             }
         </tbody>
-    </table>
+    </table></div>
     <table class="totals">
         <tbody>
             <tr><th>Order amount</th><td class="amount">@String.Format("{0:N2}", Model.OrderAmount)</td></tr>

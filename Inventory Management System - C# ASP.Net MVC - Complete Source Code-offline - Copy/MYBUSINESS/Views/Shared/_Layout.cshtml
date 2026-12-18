@@ -1,5 +1,5 @@
 ﻿<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
@@ -564,7 +564,7 @@
             </section>
             <!-- Main content. The .content padding offsets Bootstrap's -15px
                  row/form margins so labels cannot slide under the sidebar. -->
-            <section class="content">
+            <section class="content" role="main">
                 @RenderBody()
             </section>
             <!-- /.content -->
@@ -749,5 +749,73 @@
     </div>
 
     @RenderSection("scripts", required: false)
+    <script>
+    (function () {
+        var main = document.querySelector('.wrapper > .content-wrapper > .content');
+        if (!main) return;
+        document.querySelectorAll('.sidebar-menu a[href^="/"]').forEach(function (link) {
+            if (link.pathname.toLowerCase() === location.pathname.toLowerCase() &&
+                link.search.toLowerCase() === location.search.toLowerCase()) {
+                link.setAttribute('aria-current', 'page');
+                var group = link.closest('.treeview');
+                if (group) group.classList.add('active');
+            }
+        });
+
+        function decorate() {
+            main.querySelectorAll('table.table, #grandTotal').forEach(function (table) {
+                if (table.closest('.modal, .noScreen')) return;
+                var lines = table.id === 'selectedProducts';
+                var total = table.id === 'grandTotal';
+                var box = table.closest('.box');
+                var heading = box && box.querySelector('.box-title');
+                var name = lines ? 'Order items' : total ? 'Order totals' :
+                    heading ? heading.textContent.trim() : 'Records';
+                var region = table.closest('.inventory-scroll');
+                if (!region) {
+                    region = table.closest('.box-body');
+                    if (!region) {
+                        region = document.createElement('div');
+                        table.before(region);
+                        region.appendChild(table);
+                    }
+                    region.classList.add('inventory-scroll');
+                    region.tabIndex = 0;
+                    region.setAttribute('role', 'region');
+                    region.setAttribute('aria-label', name);
+                }
+                if (lines) {
+                    table.querySelectorAll('tbody tr').forEach(function (row, i) {
+                        row.querySelectorAll('input:not([type=hidden]),select,button.delete').forEach(function (field) {
+                            if (field.hasAttribute('aria-labelledby')) return;
+                            var cell = field.closest('td');
+                            var header = table.tHead && cell && table.tHead.rows[0].cells[cell.cellIndex];
+                            var label = field.matches('button.delete') ? 'Delete' :
+                                (header && header.textContent.trim()) || field.placeholder || field.name;
+                            if (label) field.setAttribute('aria-label', label + ', line ' + (i + 1));
+                        });
+                    });
+                }
+                if (heading && table.tBodies.length && !table.classList.contains('dataTable')) {
+                    var empty = region.querySelector('.inventory-empty');
+                    if (table.tBodies[0].rows.length === 0 && !empty) {
+                        empty = document.createElement('p');
+                        empty.className = 'inventory-empty';
+                        empty.setAttribute('role','status');
+                        empty.textContent = 'No records to display.';
+                        table.after(empty);
+                    } else if (empty && table.tBodies[0].rows.length) empty.remove();
+                }
+            });
+        }
+        var queued = false;
+        new MutationObserver(function () {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(function () { queued = false; decorate(); });
+        }).observe(main, {childList: true, subtree: true});
+        decorate();
+    }());
+    </script>
 </body>
 </html>
