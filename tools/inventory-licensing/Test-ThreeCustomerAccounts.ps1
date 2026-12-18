@@ -237,6 +237,10 @@ function Invoke-LocalTest($mode,$fixture,$other) {
     if ($mode -eq 'allow') { python $testpy $mode $fixture.Admin $fixture.Password $other.Admin $other.Password }
     else { python $testpy $mode }
     if ($LASTEXITCODE -ne 0) { throw "QA HTTP test failed for $($fixture.Id)" }
+    try {
+      if ($mode -eq 'allow') { Screenshot 'admin' $fixture.Admin $fixture.Password ($fixture.Id+'-admin.png') }
+      elseif ($fixture.Id -eq 'qa-license-01') { Screenshot 'deny' 'unused' 'unused' '05-mismatched-license-blocked.png' }
+    } catch { Write-Warning ("Admin screenshot unavailable: "+$_.Exception.Message) }
   } finally {
     if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force; $process.WaitForExit() }
   }
@@ -252,9 +256,11 @@ EmployeeTypeId numeric(3,0) NOT NULL, RightId numeric(4,0), RankId tinyint, Depa
 Designation varchar(50), Probation tinyint, RegistrationDate datetime, Casual numeric(3,0),
 Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate datetime, bizId varchar(50))
 '@
+    Create-EmptyModelTables $f.Db
     $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
     SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
   }
+  try { Owner-Screenshot } catch { Write-Warning ("Owner screenshot unavailable: "+$_.Exception.Message) }
   for ($i=0; $i -lt $fixtures.Count; $i++) {
     $f=$fixtures[$i]; $other=$fixtures[($i+1)%$fixtures.Count]
     Set-Target $f $f.Id
