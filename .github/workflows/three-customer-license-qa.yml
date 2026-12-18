@@ -1,0 +1,34 @@
+name: Three customer license QA
+on:
+  push:
+    branches: [qa/three-inventory-license-accounts]
+    paths:
+      - '.github/workflows/three-customer-license-qa.yml'
+      - 'tools/inventory-licensing/Test-ThreeCustomerAccounts.ps1'
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: NuGet/setup-nuget@v2
+      - uses: microsoft/setup-msbuild@v2
+      - name: Compile Inventory
+        shell: powershell
+        run: |
+          subst X: $env:GITHUB_WORKSPACE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location X:\
+          $solution = Get-ChildItem -Recurse -File -Filter MYBUSINESS.sln | Select-Object -First 1
+          if (-not $solution) { throw 'Inventory solution not found' }
+          nuget restore $solution.FullName -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild $solution.FullName /m /p:Configuration=Release /p:MvcBuildViews=false
+          exit $LASTEXITCODE
+      - name: Verify owner registry, then sign in as each customer admin
+        shell: powershell
+        run: ./tools/inventory-licensing/Test-ThreeCustomerAccounts.ps1
