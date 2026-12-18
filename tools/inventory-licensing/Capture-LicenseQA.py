@@ -24,7 +24,7 @@ def capture(mode, name, password, out):
             assert "check or renew your subscription" in page.locator("body").inner_text()
             page.screenshot(path=out)
             return
-        assert response.status==200
+        assert response.status==200, (response.status, page.title(), page.locator('body').inner_text()[:280])
         user_field="username" if mode=="owner" else "Login"
         pass_field="password" if mode=="owner" else "Password"
         page.locator(f'input[name="{user_field}"]').fill(name)
