@@ -156,6 +156,24 @@ def managed_test(browser, page, base, out):
     route(b,"/POPR/Edit",post=True)
     def expiry():
         return int(section(1).locator("time").get_attribute("data-expiry"))
+    # Same route and same employee primary key in two concurrent sessions.
+    # Only the second customer can create the canary.
+    edit(1,{"customers.View":True})
+    edit(2,{"customers.View":True,"customers.Add":True})
+    def write_canary(p):
+        token=p.locator('input[name=__RequestVerificationToken]').first.input_value()
+        return p.request.post(base+"/Customers/Create",form={
+            "__RequestVerificationToken":token,"Id":"53","Name":"QA-private-B",
+            "Address":"Isolated","Balance":"0"})
+    assert write_canary(a).status==403
+    saved=write_canary(b)
+    assert saved.status==200 and "QA-private-B" in saved.text(),saved.status
+    other=a.request.get(base+"/Customers/Index?customer=qa-license-02")
+    assert other.status==200 and "QA-private-B" not in other.text()
+    edit(1,{"customers.View":False})
+    edit(2,{"customers.Add":False,"customers.View":False})
+    route(b,"/Customers/Index")
+    print("Managed database PASS: permitted write visible only to tenant B, denied for tenant A")
     original=expiry()
     edit(1,{"sales.Add":True})
     assert expiry()==original

@@ -19,11 +19,11 @@ namespace MYBUSINESS.Models
     {
         public BusinessContext()
             : base(MYBUSINESS.CustomClasses.ManagedInventory.Connection())
-    {
-    }
+        {
+        }
 
-    internal BusinessContext(string tenantConnection)
-        : base(tenantConnection)
+        internal BusinessContext(string tenantConnection)
+            : base(tenantConnection)
         {
         }
     

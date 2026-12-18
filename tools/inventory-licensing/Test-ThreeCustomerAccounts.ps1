@@ -304,6 +304,27 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
     $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
     SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
   }
+  # Publish the same project once to one temporary directory for both managed entry points.
+  $published=Join-Path $env:RUNNER_TEMP 'managed-published'
+  msbuild $project[0].FullName /t:WebPublish /p:Configuration=Release /p:ExcludeApp_Data=true /p:WebPublishMethod=FileSystem "/p:PublishUrl=$published" /p:MvcBuildViews=false /v:quiet
+  if ($LASTEXITCODE) { throw 'QA publish failed' }
+  foreach ($file in 'Views/UserManagement/Login.cshtml','Views/SubscriptionAdmin/Login.cshtml','Views/SubscriptionAdmin/Managed.cshtml','bin/MYBUSINESS.dll') {
+    if (!(Test-Path (Join-Path $published $file))) { throw "Missing published content $file" }
+  }
+  $previousApp=$app
+  $previousTemplate=$template
+  $app=$published
+  $appData=Join-Path $app 'App_Data'
+  New-Item -Type Directory -Force $appData | Out-Null
+  $configPath=Join-Path $app 'Web.config'
+  $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
+  Owner-Screenshot $true
+  $app=$previousApp
+  $appData=Join-Path $app 'App_Data'
+  $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
+  $configPath=Join-Path $app 'Web.config'
+  $template=$previousTemplate
+  Remove-Item $published -Recurse -Force
   for ($i=0; $i -lt $fixtures.Count; $i++) {
     $f=$fixtures[$i]; $other=$fixtures[($i+1)%$fixtures.Count]
     Set-Target $f $f.Id
@@ -312,22 +333,11 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
     Invoke-LocalTest 'deny' $f $other
     Write-Output ("End-to-end admin checks passed for {0}" -f $f.Id)
   }
+  Write-LabConfig $fixtures[0]
+  Invoke-LocalTest 'allow' $fixtures[0] $fixtures[1]
+  Write-Output 'Legacy unconfigured login PASS'
   Owner-Screenshot
-  # Publish the same project once to one temporary directory for both managed entry points.
-  $published=Join-Path $env:RUNNER_TEMP 'managed-published'
-  msbuild $project[0].FullName /t:WebPublish /p:Configuration=Release /p:WebPublishMethod=FileSystem "/p:PublishUrl=$published" /p:MvcBuildViews=false /v:quiet
-  if ($LASTEXITCODE) { throw 'QA publish failed' }
-  foreach ($file in 'Views/UserManagement/Login.cshtml','Views/SubscriptionAdmin/Login.cshtml','Views/SubscriptionAdmin/Managed.cshtml','bin/MYBUSINESS.dll') {
-    if (!(Test-Path (Join-Path $published $file))) { throw "Missing published content $file" }
-  }
-  $previousApp=$app
-  $app=$published
-  $appData=Join-Path $app 'App_Data'
-  New-Item -Type Directory -Force $appData | Out-Null
-  $configPath=Join-Path $app 'Web.config'
-  $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
-  Owner-Screenshot $true
-  Remove-Item $previousApp -Recurse -Force
+
 } finally {
   & $sqlExe stop InventoryQATemp -k | Out-Null
   & $sqlExe delete InventoryQATemp | Out-Null

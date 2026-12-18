@@ -29,8 +29,8 @@ namespace MYBUSINESS.CustomClasses
         }
 
         public static readonly Feature[] Catalog = {
-            new Feature("sales", "Sales", "SOSR", "View Add Edit Print"),
-            new Feature("purchases", "Purchases", "POPR", "View Add Edit Print"),
+            new Feature("sales", "Sales", "SOSR", "View Add Edit Print Export"),
+            new Feature("purchases", "Purchases", "POPR", "View Add Edit Print Export"),
             new Feature("products", "Products", "Products", "View Add Edit"),
             new Feature("stock", "Stock Summary", "StockTransections", "View Print", "Summary"),
             new Feature("customers", "Customers", "Customers", "View Add Edit"),
@@ -251,7 +251,8 @@ namespace MYBUSINESS.CustomClasses
                 case "Create": grant = "Add"; break;
                 case "Edit": grant = "Edit"; break;
                 case "Delete": case "DeleteConfirmed": grant = "Delete"; break;
-                case "PrintSO2": case "PrintSO3": grant = "Print"; break;
+                case "PrintSO2": grant = "Export"; break;
+                case "PrintSO3": grant = "Print"; break;
                 default: return false;
             }
             return policy.Has(feature.Id + "." + grant);
