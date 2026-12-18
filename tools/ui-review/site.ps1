@@ -131,6 +131,23 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
     SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
   }
 $f=$fixtures[0]
+SQL $f.Db @'
+INSERT dbo.Customer (Id,Name,Address,Balance) VALUES (1,'River Street Books','18 River Street',0)
+INSERT dbo.Supplier (Id,Name,Address,Balance) VALUES (1,'Oak Paper Co','12 Park Road',0)
+INSERT dbo.MyBusinessInfo (Id,BizName,BizAddress) VALUES (1,'Demo Stationery','1 Sample Street')
+INSERT dbo.Department (Id,Name) VALUES (1,'Retail')
+INSERT dbo.Location (Id,Name) VALUES (1,'Front counter')
+INSERT dbo.Product (Id,Name,PurchasePrice,SalePrice,Stock,PerPack,totalPiece,Saleable,SupplierId,LocationId,ReOrder)
+VALUES (1,'Grid notebook',10,15,10,1,10,1,1,1,2)
+INSERT dbo.SO (Id,SOSerial,BillAmount,BillPaid,Discount,Balance,PrevBalance,[Date],SaleReturn,CustomerId,SaleOrderAmount,SaleReturnAmount,SaleOrderQty,SaleReturnQty,Profit,EmployeeId)
+VALUES ('1',1,15,15,0,0,0,GETDATE(),0,1,15,0,1,0,5,1)
+INSERT dbo.SOD ([Auto],SOId,SODId,ProductId,OpeningStock,Quantity,SalePrice,PurchasePrice,PerPack,IsPack,SaleType,Profit)
+VALUES (1,'1',1,1,11,1,15,10,1,0,0,5)
+INSERT dbo.PO (Id,POSerial,BillAmount,BillPaid,Discount,Balance,PrevBalance,[Date],PurchaseReturn,SupplierId,PurchaseOrderAmount,PurchaseReturnAmount,PurchaseOrderQty,PurchaseReturnQty,EmployeeId)
+VALUES ('1',1,10,10,0,0,0,GETDATE(),0,1,10,0,1,0,1)
+INSERT dbo.POD ([Auto],POId,PODId,ProductId,OpeningStock,Quantity,PurchasePrice,PerPack,IsPack,SaleType)
+VALUES (1,'1',1,1,10,1,10,1,0,0)
+'@
 Set-Target $f $f.Id
   $process=Start-Process -FilePath $iis -ArgumentList @("/path:`"$app`"",'/port:48744','/clr:v4.0','/systray:false') -PassThru
   try {

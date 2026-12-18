@@ -3,6 +3,12 @@ from playwright.sync_api import sync_playwright
 
 base = 'http://localhost:48744'
 routes = ["/Home/Index","/Dashboard/Index","/SOSR/Create?IsReturn=false","/SOSR/Create?IsReturn=true","/SOSR/Index","/POPR/Create?IsReturn=false","/POPR/Create?IsReturn=true","/POPR/Index","/Products/Create","/Products/Index","/StockTransections/Summary","/Customers/Create","/Customers/Index","/Suppliers/Create","/Suppliers/Index","/MyBusinessInfoes/Edit/1","/Employees/Edit/0","/Locations/Index","/Employees/Index","/Departments/Index","/Payments/Index","/SOSR/ProductWiseSale?productId=1","/SOSR/CustomerWiseSale?custId=1","/POPR/PerMonthPurchase?productId=1","/SOSR/PerMonthSale?productId=1"]
+for module in ['Products','Customers','Suppliers','Departments','Locations','Employees']:
+    for action in ['Edit/1','Details/1','Delete/1','Create']:
+        url = '/' + module + '/' + action
+        if url not in routes:
+            routes.append(url)
+
 with sync_playwright() as api:
     browser = api.chromium.launch(channel='chrome')
     page = browser.new_page()
@@ -11,7 +17,7 @@ with sync_playwright() as api:
     def capture(name):
         for width in (1440,390):
             page.set_viewport_size(dict(width=width,height=900))
-            page.wait_for_timeout(350)
+            page.wait_for_timeout(180)
             print(name,width,page.evaluate('document.documentElement.scrollWidth'))
             page.screenshot(path=f'qa-screenshots/{name}-{width}.png',full_page=True)
         page.set_viewport_size(dict(width=1440,height=900))
@@ -26,12 +32,28 @@ with sync_playwright() as api:
     page.click('.login-submit button',timeout=60000)
     print('signed in',page.url,page.title())
     errors = []
+    linked = {}
     for route in routes:
         try:
             res = page.goto(base+route,timeout=30000)
             print(route,res.status,page.title())
+            if 'PrintSO3' in route:
+                assert res.ok and page.locator('.print-controls').count()
+                capture(linked[route])
+                page.emulate_media(media='print')
+                assert not page.locator('.print-controls').is_visible()
+                page.emulate_media(media='screen')
+                continue
+            if route in ['/SOSR/Index','/POPR/Index']:
+                for action in ['PrintSO3','Edit']:
+                    links = page.locator('a[href*="/'+action+'/"]')
+                    for i, link in enumerate(links.all()):
+                        url = link.get_attribute('href')
+                        if url.startswith(route[:6]) and url not in routes:
+                            linked[url] = route[1:5]+'-'+action+str(i)
+                            routes.append(url)
             assert res.ok and page.locator('body.inventory-ui').count()
-            capture(re.sub(r'\W','-',route[1:]))
+            capture(linked.get(route,re.sub(r'\W','-',route[1:])))
             if 'IsReturn' in route:
                 rows = page.locator('#selectedProducts tbody tr')
                 n = rows.count()

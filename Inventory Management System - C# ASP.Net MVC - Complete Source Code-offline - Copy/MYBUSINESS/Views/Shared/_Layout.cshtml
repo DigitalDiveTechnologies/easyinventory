@@ -788,10 +788,13 @@
                     table.querySelectorAll('tbody tr').forEach(function (row, i) {
                         row.querySelectorAll('input:not([type=hidden]),select,button.delete').forEach(function (field) {
                             if (field.hasAttribute('aria-labelledby')) return;
-                            var cell = field.closest('td');
-                            var header = table.tHead && cell && table.tHead.rows[0].cells[cell.cellIndex];
-                            var label = field.matches('button.delete') ? 'Delete' :
-                                (header && header.textContent.trim()) || field.placeholder || field.name;
+                            var key = field.id.replace(/\d+$/, '');
+                            var labels = {
+                                name: 'Product', salePrice: 'Sale price', purchasePrice: 'Purchase price',
+                                quantity: 'Quantity', isPack: 'Unit', perPack: 'Per pack',
+                                itemTotal: 'Item total', saleType: 'Type', delete: 'Delete'
+                            };
+                            var label = labels[key] || field.placeholder || field.name;
                             if (label) field.setAttribute('aria-label', label + ', line ' + (i + 1));
                         });
                     });
