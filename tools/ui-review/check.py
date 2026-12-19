@@ -31,11 +31,14 @@ with sync_playwright() as api:
     print(response.status,page.url,page.title())
     check_reload(page)
     capture('login')
-    page.click('.login-submit button')
-    assert page.locator('[role=alert]').is_visible()
+    with page.expect_navigation(wait_until='load',timeout=30000):
+        page.locator('.login-submit button').press('Enter')
+    print('Empty submission',page.title())
+    page.locator('[role=alert]').wait_for(state='visible',timeout=10000)
     page.fill('#Login',sys.argv[1])
     page.fill('#Password',sys.argv[2])
-    page.click('.login-submit button',timeout=60000)
+    with page.expect_navigation(wait_until='load',timeout=60000):
+        page.locator('.login-submit button').press('Enter')
     print('signed in',page.url,page.title())
     errors = []
     linked = {}
