@@ -14,9 +14,11 @@
         button{margin-top:1.25rem;background:#16304a;color:white;border-color:#16304a}
         :focus-visible{outline:3px solid #518ee9;outline-offset:2px}.error{color:#801c26}
     </style>
+    @Html.Partial("~/Views/Shared/_ThemeHead.cshtml")
 </head>
-<body>
+<body class="owner-page">
     <main>
+    @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
         <h1>Owner portal sign-in</h1>
         <p>Digital Dive Inventory</p>
         @if (ViewBag.Error != null)

@@ -1,0 +1,45 @@
+name: Disposable Inventory owner QA
+on:
+  push:
+    branches: [feat/owner-signed-registry]
+  pull_request:
+    paths:
+      - '**/SubscriptionAdmin/**'
+      - '**/SubscriptionAdminController.cs'
+      - '**/SubscriptionRegistry.cs'
+permissions:
+  contents: read
+jobs:
+  qa:
+    if: github.event_name == 'push' || github.head_ref != 'feat/owner-signed-registry'
+    timeout-minutes: 20
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: NuGet/setup-nuget@v2
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore and compile Inventory
+        shell: powershell
+        run: |
+          subst X: $env:GITHUB_WORKSPACE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location X:\
+          $solution = Get-ChildItem -Recurse -File -Filter MYBUSINESS.sln | Select-Object -First 1
+          if (-not $solution) { throw 'Inventory solution not found.' }
+          nuget restore $solution.FullName -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild $solution.FullName /m /p:Configuration=Release /p:MvcBuildViews=false
+          exit $LASTEXITCODE
+
+      - name: Exercise local IIS Express and LocalDB
+        shell: powershell
+        run: |
+          python -m pip install playwright
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/inventory-licensing/Test-ThreeCustomerAccounts.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: inventory-qa
+          path: qa-screenshots/*.png
+          retention-days: 5

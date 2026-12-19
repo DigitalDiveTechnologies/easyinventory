@@ -18,7 +18,12 @@ namespace MYBUSINESS.Models
     public partial class BusinessContext : DbContext
     {
         public BusinessContext()
-            : base("name=BusinessContext")
+            : base(MYBUSINESS.CustomClasses.ManagedInventory.Connection())
+        {
+        }
+
+        internal BusinessContext(string tenantConnection)
+            : base(tenantConnection)
         {
         }
     

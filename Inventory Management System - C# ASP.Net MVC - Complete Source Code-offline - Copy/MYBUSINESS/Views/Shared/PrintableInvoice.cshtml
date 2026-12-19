@@ -35,8 +35,10 @@
             .invoice-lines table { min-width: 580px; }
         }
     </style>
+    @Html.Partial("~/Views/Shared/_ThemeHead.cshtml")
 </head>
-<body>
+<body class="invoice-page">
+    @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
     <button class="print-controls" type="button" onclick="window.print()">Print / Save as PDF</button>
     @if (business != null)
     {

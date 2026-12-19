@@ -1,6 +1,10 @@
 import re, sys, time
 from playwright.sync_api import sync_playwright
 
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'inventory-licensing'))
+from theme_review import theme_pair, check_reload
+
 base = 'http://localhost:48744'
 routes = ["/Home/Index","/Dashboard/Index","/SOSR/Create?IsReturn=false","/SOSR/Create?IsReturn=true","/SOSR/Index","/POPR/Create?IsReturn=false","/POPR/Create?IsReturn=true","/POPR/Index","/Products/Create","/Products/Index","/StockTransections/Summary","/Customers/Create","/Customers/Index","/Suppliers/Create","/Suppliers/Index","/MyBusinessInfoes/Edit/1","/Employees/Edit/0","/Locations/Index","/Departments/Index","/SOSR/ProductWiseSale?productId=1","/SOSR/CustomerWiseSale?custId=1","/POPR/PerMonthPurchase?productId=1","/SOSR/PerMonthSale?productId=1"]
 routes.extend(['/Payments/Edit/1','/Payments/Details/1','/Payments/Delete/1'])
@@ -21,15 +25,11 @@ with sync_playwright() as api:
     page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base+'/') else r.abort())
     page.set_default_timeout(4000)
     def capture(name):
-        for width in (1440,390):
-            page.set_viewport_size(dict(width=width,height=900))
-            page.wait_for_timeout(250)
-            print(name,width,page.evaluate('document.documentElement.scrollWidth'))
-            page.screenshot(path=f'qa-screenshots/{name}-{width}.png',full_page=True)
-        page.set_viewport_size(dict(width=1440,height=900))
+        theme_pair(page, name)
     time.sleep(3)
     response = page.goto(base+'/',timeout=90000)
     print(response.status,page.url,page.title())
+    check_reload(page)
     capture('login')
     page.click('.login-submit button')
     assert page.locator('[role=alert]').is_visible()
@@ -43,11 +43,14 @@ with sync_playwright() as api:
         try:
             res = page.goto(base+route,timeout=30000)
             print(route,res.status,page.title())
+            assert page.locator('html').get_attribute('data-theme') == 'dark'
             if 'PrintSO3' in route:
                 assert res.ok and page.locator('.print-controls').count()
                 capture(linked[route])
                 page.emulate_media(media='print')
                 assert not page.locator('.print-controls').is_visible()
+                assert not page.locator('#inventory-theme').is_visible()
+                assert page.locator('body').evaluate('b=>getComputedStyle(b).backgroundColor') == 'rgb(255, 255, 255)'
                 page.emulate_media(media='screen')
                 continue
             if route in ['/SOSR/Index','/POPR/Index']:

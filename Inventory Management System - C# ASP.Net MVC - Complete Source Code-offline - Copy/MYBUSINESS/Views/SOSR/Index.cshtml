@@ -31,7 +31,10 @@
     </p>*@
 <div class="col-sm-1">
     @*<button type="submit" id="CreateSO" class="btn btn-info add-new"><i class="fa fa-plus"></i>Save & Print</button>*@
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
+    {
     <a href="/SOSR/Create?IsReturn=false" id="createSOSR" class="btn btn-info "><i class=""></i> New Sale</a>
+    }
 </div>
 <form name="registration_form_Product" id='registration_form_Product' class="form-inline">
     <center>

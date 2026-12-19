@@ -8,7 +8,20 @@ namespace MYBUSINESS.Controllers
     [AllowAnonymous]
     public class UserManagementController : Controller
     {
-        private readonly BusinessContext _db = new BusinessContext();
+        [HttpGet]
+        public ActionResult Workspace()
+        {
+            if (!ManagedInventory.Enabled) return HttpNotFound();
+            return View();
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public ActionResult Logout()
+        {
+            Session.Clear();
+            Session.Abandon();
+            return RedirectToAction("Login");
+        }
 
         [HttpGet]
         public ActionResult Login()
@@ -27,15 +40,34 @@ namespace MYBUSINESS.Controllers
             }
 
             var encrypted = Encryption.Encrypt(Password, "d3A#");
-            var employee = _db.Employees.FirstOrDefault(e => e.Login == Login && e.Password == encrypted);
-            if (employee == null)
+            string id = null;
+            bool managed = ManagedInventory.Enabled;
+            if (managed)
             {
-                ViewBag.Error = "Invalid login or password.";
-                return View();
+                Session.Clear();
+                if (!ManagedInventory.DirectoryMap().TryGetValue(Login, out id))
+                    return InvalidLogin();
             }
+            using (var db = managed ? new BusinessContext("name=Inventory." + id) : new BusinessContext())
+            {
+                var employee = db.Employees.FirstOrDefault(e => e.Login == Login && e.Password == encrypted);
+                if (employee == null) return InvalidLogin();
+                if (managed)
+                {
+                    var policy = ManagedInventory.History(id).LastOrDefault();
+                    if (employee.Login != Login || employee.IsActive != 1 || policy == null || !policy.Active)
+                        return InvalidLogin();
+                    Session["Inventory.Customer"] = id;
+                }
+                Session["CurrentUser"] = employee;
+                return managed ? RedirectToAction("Workspace") : RedirectToAction("Index", "Home");
+            }
+        }
 
-            Session["CurrentUser"] = employee;
-            return RedirectToAction("Index", "Home");
+        private ActionResult InvalidLogin()
+        {
+            ViewBag.Error = "Invalid login or password.";
+            return View("Login");
         }
     }
 }

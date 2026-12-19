@@ -10,8 +10,10 @@
     <link rel="stylesheet" href="~/dist/css/AdminLTE.min.css" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600,700,300italic,400italic,600italic" />
     <link href="~/Content/custom/login.css" rel="stylesheet" />
+    @Html.Partial("~/Views/Shared/_ThemeHead.cshtml")
 </head>
 <body class="hold-transition login-page">
+    @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
     @RenderBody()
     <p class="login-copyright">Copyright &copy; @DateTime.Now.Year Digital Dive Inventory. All rights reserved.</p>
     @RenderSection("scripts", required: false)

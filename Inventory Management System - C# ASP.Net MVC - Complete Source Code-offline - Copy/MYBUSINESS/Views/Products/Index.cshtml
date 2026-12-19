@@ -26,9 +26,18 @@
 
     <div class="col-sm-12">
         @*<button type="submit" id="CreateSO" class="btn btn-info add-new"><i class="fa fa-plus"></i>Save & Print</button>*@
-        <a href="/Products/Create" id="createProduct" class="btn btn-info "><i class=""></i> New Product</a> |
-        <a href="/SOSR/Create?IsReturn=false" id="createSOSR" class=""><i class=""></i> New Sale</a> |
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Add"))
+    {
+        <a href="/Products/Create" id="createProduct" class="btn btn-info "><i class=""></i> New Product</a>
+    } |
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
+    {
+        <a href="/SOSR/Create?IsReturn=false" id="createSOSR" class=""><i class=""></i> New Sale</a>
+    } |
+    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Add"))
+    {
         <a href="/POPR/Create?IsReturn=false" id="createPOPR" class=""><i class=""></i> New Purchase</a>
+    }
     </div>
 
     <form name="registration_form_Product" id='registration_form_Product' class="form-inline">

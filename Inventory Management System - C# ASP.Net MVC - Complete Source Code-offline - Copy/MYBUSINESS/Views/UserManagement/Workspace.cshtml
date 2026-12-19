@@ -1,0 +1,16 @@
+@using MYBUSINESS.CustomClasses
+@{ ViewBag.Title = "Inventory workspace"; }
+<h2>Inventory workspace</h2>
+<p>Choose a module to begin.</p>
+<div class="row">
+@foreach (var feature in Feature.Catalog)
+{
+    if (feature.Page != null && ManagedInventory.Can(feature.Id + "." + feature.Actions[0]))
+    {
+        <div class="col-sm-4"><div class="box box-primary"><div class="box-body">
+            <h3><a href="@Url.Action(feature.Page, feature.Controller, new { id = feature.Page == "Edit" ? "1" : null })">@feature.Label</a></h3>
+            <p>@String.Join(" · ", feature.Actions.Where(a => ManagedInventory.Can(feature.Id + "." + a)))</p>
+        </div></div></div>
+    }
+}
+</div>
