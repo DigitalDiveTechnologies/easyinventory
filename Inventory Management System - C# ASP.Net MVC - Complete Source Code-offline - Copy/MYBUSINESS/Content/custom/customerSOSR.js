@@ -12,7 +12,7 @@ var txtSerialNum = 0;
 var clickedTextboxId = "name0";
 var clickedIdNum = "";
 var x, y;
-var _total = 0;
+
 var IsReturn = "false";
 
 function OnTypeCustomerName(param) {
@@ -43,12 +43,7 @@ function OnTypeName(param) {
     //alert(clickedTextboxId);
     //$('#name' + txtSerialNum).mcautocomplete({
 
-    $(param).keyup(function (e) {
 
-        clickedTextboxId = $(document.activeElement).attr("id");
-        clickedIdNum = clickedTextboxId.substring(4);
-
-    });
 
 
     $(param).mcautocomplete({
@@ -57,7 +52,8 @@ function OnTypeName(param) {
         source: products,
         select: function (event, ui) {
             this.value = (ui.item ? ui.item[1] : '');
-            productName = this.value;
+
+            clickedIdNum = this.id.substring(4);
             //if ($('#isPack' + clickedIdNum).val() == "true") {//false=piece true=PerPack
             $('#perPack' + clickedIdNum).val(ui.item ? ui.item[4] : '');
             //}

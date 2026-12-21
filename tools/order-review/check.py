@@ -51,32 +51,124 @@ with sync_playwright() as api:
     def report(label):
         print(label,[page.input_value('#'+i) for i in ('discount','subtotal','total','paid')],submit.is_enabled())
         shot(label)
-    before=snapshot()
+    from urllib.parse import urlencode
+    def rejected(label, overrides=None, product=False):
+        before = snapshot()
+        if not overrides and not product:
+            assert submit.is_disabled(),label
+            assert page.locator('#order-message').is_visible(),label
+        selector = '#CreateProduct' if product else '#selectedProducts'
+        url, fields = page.locator(selector).evaluate("""el => {
+            const form = el.closest('form');
+            return [form.action,Array.from(new FormData(form).entries())];
+        }""")
+        payload = urlencode([(key,(overrides or {}).get(key,value)) for key,value in fields])
+        result = page.request.post(url,data=payload,headers={'Content-Type':'application/x-www-form-urlencoded'},max_redirects=0)
+        assert snapshot() == before, 'Unexpected SQL change: '+label
+        if product:
+            assert result.status == 200 and 'field-validation-error' in result.text(), (label,result.status)
+        else:
+            assert result.status == 400, (label,result.status,result.status_text)
+        print('PASS rejected',label,result.status_text)
+    def post(sale, stock, balance, paid, returned=False):
+        assert submit.is_enabled(),page.locator('#order-message').text_content()
+        table = 'SO' if sale else 'PO'
+        party = 'Customer' if sale else 'Supplier'
+        kind = 'SaleReturn' if sale else 'PurchaseReturn'
+        with page.expect_navigation(timeout=30000) as nav:
+            submit.click()
+        assert nav.value.ok and page.locator('.print-controls').count(),(nav.value.status,page.title())
+        assert query('SELECT Stock FROM Product WHERE Id=1') == [(stock,)]
+        assert query('SELECT Balance FROM '+party+' WHERE Id=1') == [(balance,)]
+        actual=query('SELECT TOP 1 Balance,BillPaid,'+kind+' FROM '+table+' ORDER BY '+table+'Serial DESC')
+        assert actual == [(balance,paid,returned)],actual
+        if sale:
+            assert query('SELECT TOP 1 PaymentAmount FROM Payment ORDER BY Id DESC') == [(paid,)]
+        print('PASS saved',table,returned,'stock',stock,'balance',balance,'paid',paid)
+
     for sale in (True,False):
         order(sale,qty=2 if sale else 3)
         fill('discount',5)
         fill('paid',10)
         page.click('#delete0')
-        report('empty-'+str(sale))
-    order(True,qty=6)
-    report('stock')
+        assert all(amount(i)==0 for i in ('discount','subtotal','total','paid','balance'))
+        rejected('empty '+str(sale))
+        shot('empty-sale' if sale else 'empty-purchase')
+
+    order(True)
+    fill('discount',20)
+    assert amount('total')>=0
+    rejected('excess discount')
+    shot('discount')
+    fill('discount',0)
+    fill('quantity0',6)
+    rejected('single oversell')
     fill('quantity0',3)
     fill('paid',10)
     line(1,3)
-    report('duplicate')
-    order(False,True,7)
-    report('return-stock')
+    assert amount('paid')==10
+    rejected('duplicate oversell')
+    shot('combined-stock')
+    fill('quantity1',2)
+    assert submit.is_enabled() and amount('paid')==10
+    fill('paid',76)
+    rejected('payment over total')
+    fill('paid',10)
+    rejected('forged pack',{'SaleOrderDetail[0].PerPack':'2'})
+    rejected('forged balance',{'SaleOrder.Balance':'999'})
     order(False,qty=3)
     fill('purchasePrice0',-10)
     fill('discount',1.25)
-    report('price')
-    assert snapshot()==before
+    assert amount('total')>=0
+    rejected('negative purchase price')
+    shot('negative-price')
+
+    visit('/Products/Create')
+    choose('#supplier','Supplier QA')
+    fill('Name','Test product')
+    for field,invalid,valid in [('PurchasePrice',-1,10),('SalePrice',-1,15),('perPack',0,1)]:
+        fill(field,invalid)
+        assert not page.locator('#'+field).evaluate('el => el.checkValidity()')
+        rejected(field,product=True)
+        fill(field,valid)
     order(True,qty=2)
     fill('discount',5)
     fill('paid',10)
-    print('Ready',submit.is_enabled(),page.locator('#order-message').inner_text())
-    with page.expect_navigation(timeout=30000) as response:
-        submit.press('Enter')
-    print('Posted',response.value.status,page.title())
-    assert response.value.ok
-    print('Sale PASS',query('SELECT Stock FROM Product'))
+    post(True,3,15,10)
+    order(False,qty=3)
+    fill('discount',5)
+    fill('paid',10)
+    post(False,6,15,10)
+    order(False,True,7)
+    rejected('purchase return above stock')
+    shot('return-stock')
+    fill('quantity0',4)
+    rejected('purchase return above supplier purchases')
+    fill('quantity0',1)
+    page.fill('#supplier','')
+    choose('#supplier','Other')
+    rejected('wrong supplier')
+    order(True,True,1)
+    post(True,7,0,0,True)
+    order(False,True,1)
+    fill('paid',0)
+    post(False,6,5,0,True)
+    order(False,True,3)
+    rejected('repeat over remaining')
+    fill('quantity0',2)
+    fill('paid',-10)
+    shot('signed-refund')
+    post(False,4,-5,-10,True)
+    assert query('SELECT count(*) FROM SOD')==[(2,)]
+    assert query('SELECT count(*) FROM POD')==[(3,)]
+
+    visit('/StockTransections/Summary')
+    page.evaluate('window.print = () => { window.requestedPrint = true }')
+    page.click('#printMe')
+    assert page.evaluate('window.requestedPrint')
+    page.emulate_media(media='print')
+    assert not page.locator('#printMe').is_visible()
+    assert 'DEMO Widget' in page.locator('body').inner_text()
+    page.pdf(path='qa-screenshots/stock.pdf',format='A4' )
+    print('PASS stock print request and Chromium PDF')
+    browser.close()
