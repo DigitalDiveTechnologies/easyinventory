@@ -256,7 +256,17 @@ with sync_playwright() as api:
         assert amount_for('Purchases in period') == sum(float(r[2].replace(',','')) for r in [row.locator('td,th').all_inner_texts() for row in tr.all()])
     shot('dashboard-v2-desktop')
     page.set_viewport_size({'width':390,'height':850})
-    assert page.locator('.dd-work').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    visit('/Dashboard?days=30')
+    page.get_by_text('View exact chart values', exact=True).click()
     shot('dashboard-v2-mobile')
+    widths = page.locator('.dd-work').evaluate("""el => {
+        const box = el.getBoundingClientRect(), list = [...el.querySelectorAll('*')];
+        return {inner: innerWidth, client: el.clientWidth, scroll: el.scrollWidth,
+                children: list.map(n => {const r = n.getBoundingClientRect();
+                    return {tag:n.tagName, cls:n.getAttribute('class'), width:Math.round(r.width), right:Math.round(r.right),
+                    outside: r.right > box.right + 1 && !n.closest('.dd-table')};
+                }).filter(n=>n.outside).slice(0,12)};
+    }""")
+    assert widths['scroll'] <= widths['client'] + 1, widths
     print('PASS Dashboard v2 periods, chart values and 390px containment')
     browser.close()
