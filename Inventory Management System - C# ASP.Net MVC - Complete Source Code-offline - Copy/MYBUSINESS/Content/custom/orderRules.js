@@ -58,8 +58,10 @@
             }
             if (!sale && returned && requested[id] && party) {
                 var available = window.returnLimits[id + ':' + party];
-                if (available === undefined ? String(product[6]) !== party : requested[id] > available)
-                    reject('Check the supplier and remaining purchased quantity for ' + product[1] + '.');
+                if (available === undefined)
+                    reject(product[1] + ': no documented purchase from this supplier.');
+                else if (requested[id] > available)
+                    reject(product[1] + ': only ' + Math.max(0, available) + ' documented pieces remain returnable to this supplier.');
             }
         });
 
