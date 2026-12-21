@@ -73,12 +73,85 @@ namespace MYBUSINESS.CustomClasses
     }
 
 
+    // Saved independently of customer policies. Customer authorization never reads templates.
+    public sealed class PackageRevision
+    {
+        public string Name { get; set; }
+        public int Revision { get; set; }
+        public string Grants { get; set; }
+        public string Actor { get; set; }
+        public long Changed { get; set; }
+
+        public static readonly string[] Names = { "Basic", "Standard", "Premium" };
+
+        public static string Suggestion(string name)
+        {
+            if (name == "Basic") return "products.View";
+            const string trading = "sales.View,sales.Add,sales.Print,purchases.View,purchases.Add,purchases.Print," +
+                "products.View,products.Add,stock.View,customers.View,customers.Add,suppliers.View,suppliers.Add";
+            return name == "Premium" ? trading + ",summary.View,summary.Print,dashboard.View" : trading;
+        }
+
+        static string PathFor(string name)
+        {
+            if (!Names.Contains(name)) throw new InvalidOperationException("Unknown package.");
+            return HttpContext.Current.Server.MapPath("~/App_Data/ManagedInventory/package-" + name + ".bin");
+        }
+
+        public static List<PackageRevision> History(string name)
+        {
+            string path = PathFor(name);
+            byte[] bytes;
+            try
+            {
+                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                using (var reader = new BinaryReader(file))
+                    bytes = reader.ReadBytes(checked((int)file.Length));
+            }
+            catch (FileNotFoundException) { return new List<PackageRevision>(); }
+            bytes = MachineKey.Unprotect(bytes, "Inventory.Package.1", name);
+            var history = new JavaScriptSerializer().Deserialize<List<PackageRevision>>(Encoding.UTF8.GetString(bytes));
+            if (history == null || history.Count == 0 || history.Where((p,i) => p == null ||
+                p.Name != name || p.Revision != i + 1 || !Feature.Valid(p.Grants)).Any())
+                throw new InvalidDataException("Invalid template history.");
+            return history;
+        }
+
+        public static string Save(string name, int revision, string[] grants, string actor)
+        {
+            if (!Names.Contains(name)) return "Unknown package.";
+            string csv = String.Join(",", grants ?? new string[0]);
+            if (!Feature.Valid(csv)) return "Check the selected permissions and their required views.";
+            string path = PathFor(name);
+            using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+            {
+                var history = History(name);
+                if (history.Count != revision) return "Template changed. Review the latest version.";
+                if (revision > 0 && history.Last().Grants == csv) return "Template unchanged.";
+                history.Add(new PackageRevision { Name = name, Revision = revision + 1, Grants = csv,
+                    Actor = actor, Changed = DateTimeOffset.UtcNow.ToUnixTimeSeconds() });
+                var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(history));
+                string temp = path + "." + Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllBytes(temp, MachineKey.Protect(bytes, "Inventory.Package.1", name));
+                    if (revision == 0) File.Move(temp, path);
+                    else File.Replace(temp, path, null);
+                }
+                finally { File.Delete(temp); }
+                return name + " template saved. Existing licenses unchanged.";
+            }
+        }
+    }
+
     public sealed class Policy
     {
         public int Schema { get; set; }
         public int Revision { get; set; }
         public string Customer { get; set; }
         public string Grants { get; set; }
+        public string Package { get; set; }
+        public string PackageGrants { get; set; }
         public bool Blocked { get; set; }
         public long Expiry { get; set; }
         public long Changed { get; set; }
@@ -176,7 +249,7 @@ namespace MYBUSINESS.CustomClasses
         }
 
         public static string Apply(string id, int revision, string operation, string[] grants,
-            int amount, string unit, string actor)
+            int amount, string unit, string actor, string snapshot = null)
         {
             string path = PathFor(id);
             using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
@@ -187,6 +260,8 @@ namespace MYBUSINESS.CustomClasses
                 if ((old == null) != (operation == "Issue")) return "Check the current license status.";
                 var now = DateTimeOffset.UtcNow;
                 var next = new Policy { Schema = 1, Customer = id, Revision = revision + 1,
+                    Package = old == null ? null : old.Package,
+                    PackageGrants = old == null ? null : old.PackageGrants,
                     Actor = actor, Changed = now.ToUnixTimeSeconds(), Event = operation,
                     Grants = old == null ? null : old.Grants, Blocked = old != null && old.Blocked,
                     Expiry = old == null ? 0 : old.Expiry };
@@ -194,7 +269,19 @@ namespace MYBUSINESS.CustomClasses
                 {
                     next.Grants = String.Join(",", grants ?? new string[0]);
                     if (!Feature.Valid(next.Grants)) return "Select View before actions. Payments require Sales. Combined reports require Sales and Purchases. Dashboard also requires Products, Customers and Suppliers.";
-                    if (old != null && next.Grants == old.Grants) return "Permissions unchanged.";
+                    if (!String.IsNullOrEmpty(snapshot))
+                    {
+                        string name = snapshot.Split(':')[0];
+                        if (!PackageRevision.Names.Contains(name)) return "Unknown package.";
+                        var template = PackageRevision.History(name).LastOrDefault();
+                        if (template == null || snapshot != name + ":" + template.Revision)
+                            return "Template changed. Preview the latest version before saving.";
+                        next.Package = snapshot;
+                        next.PackageGrants = template.Grants;
+                        next.Event += " from " + snapshot;
+                    }
+                    if (old != null && next.Grants == old.Grants && next.Package == old.Package)
+                        return "Permissions unchanged.";
                 }
                 if (operation == "Issue" || operation == "Renew")
                 {
