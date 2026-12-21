@@ -198,8 +198,10 @@ with sync_playwright() as api:
     assert 'DEMO Widget' in page.locator('body').inner_text()
     reconcile_report()
     page.pdf(path='qa-screenshots/stock.pdf',format='A4')
+    import re
     from pypdf import PdfReader
     content=' '.join(PdfReader('qa-screenshots/stock.pdf').pages[0].extract_text().split())
-    assert 'DEMO Widget 5 0 5 0 5' in content,content
+    # Chromium may place the first number directly after the product text.
+    assert re.search(r'DEMO Widget\s*5 0 5 0 5\b',content),content
     print('PASS stock print request and Chromium PDF')
     browser.close()
