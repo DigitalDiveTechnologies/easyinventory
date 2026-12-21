@@ -1,15 +1,24 @@
 ﻿@model MYBUSINESS.Models.Payment
 
-<center><h2>@ViewBag.custName Payment History</h2></center>
-<center><h4>Order No. @ViewBag.orderNo</h4></center>
-<center><h4>Payable Amount: @ViewBag.PayableAmount | Paid Amount: @ViewBag.Paid | Balance Amount: @ViewBag.Balance</h4></center>
+<div class="inv-form-page inv-payment-workspace">
+    <header class="inv-form-head">
+        <p class="inv-form-kicker">Sales / Payments</p>
+        <h1>Payment history</h1>
+        <p class="inv-form-help">Record a payment against this sale or review earlier payments.</p>
+    </header>
+    <p class="inv-payment-order">@ViewBag.custName · Order #@ViewBag.orderNo</p>
+    <dl class="inv-payment-summary">
+        <div><dt>Payable</dt><dd>@ViewBag.PayableAmount</dd></div>
+        <div><dt>Paid</dt><dd>@ViewBag.Paid</dd></div>
+        <div><dt>Balance</dt><dd>@ViewBag.Balance</dd></div>
+    </dl>
 
 @using (Html.BeginForm())
 {
     decimal TotalPayment = 0;
     @Html.AntiForgeryToken()
 
-<table class="table">
+<table class="table inv-payment-table">
     <tr>
         @*<th></th>*@
         <th>
@@ -58,33 +67,7 @@
 
     }
 
-    <tr>
-        @*<td></td>*@
-        <td>
-            @Html.EditorFor(model => model.ReceivedDate, new { htmlAttributes = new { @class = "form-control datepicker", @autocomplete = "off", @id = "datepickerPayementReceived", @placeholder = "Enter received date", @Value = ViewBag.TodayDate } })
-            @Html.ValidationMessageFor(model => model.ReceivedDate, "", new { @class = "text-danger" })
-        </td>
-        <td>
-            @*@Html.EditorFor(model => model.PaymentMethod, new { htmlAttributes = new { @class = "form-control", @autocomplete = "off", @placeholder = "select payment method", @title = "Select payment method" } })*@
-            <select class="form-control" name="PaymentMethod" id="PaymentMethod">
-                <option value="Cash" selected>Cash</option>
-                <option value="Cheque">Cheque</option>
-                <option value="Other">Other</option>
-            </select>
-            @Html.ValidationMessageFor(model => model.PaymentMethod, "", new { @class = "text-danger" })
-        </td>
-        <td>
-            @Html.EditorFor(model => model.PaymentAmount, new { htmlAttributes = new { @class = "form-control", @autocomplete = "off", @placeholder = "Enter new amount", @title = "Enter new amount" } })
-            @Html.ValidationMessageFor(model => model.PaymentAmount, "", new { @class = "text-danger" })
-        </td>
-        <td>
-            @Html.TextAreaFor(model => model.Remarks, new { @class = "form-control", @rows = 1, @autocomplete = "off", @placeholder = "Remarks", @title = "Remarks" })
-            @Html.ValidationMessageFor(model => model.Remarks, "", new { @class = "text-danger" })
-        </td>
-        <td>
-            <input type="submit" value="Add Payment" class="btn btn-info add-new" />
-        </td>
-    </tr>
+
     @*<tr>
             <td></td>
             <td><b>Total</b></td>
@@ -97,6 +80,40 @@
 
 </table>
 
+    <section class="inv-payment-editor" aria-labelledby="payment-editor-heading">
+        <h2 id="payment-editor-heading">Record a payment</h2>
+        <div class="inv-form-grid">
+            <div class="form-group">
+                <label for="datepickerPayementReceived">Date received</label>
+                @Html.EditorFor(model => model.ReceivedDate, new { htmlAttributes = new { @class = "form-control datepicker", @autocomplete = "off", @id = "datepickerPayementReceived", @placeholder = "Enter received date", @Value = ViewBag.TodayDate } })
+                @Html.ValidationMessageFor(model => model.ReceivedDate, "", new { @class = "text-danger" })
+            </div>
+            <div class="form-group">
+                @*@Html.EditorFor(model => model.PaymentMethod, new { htmlAttributes = new { @class = "form-control", @autocomplete = "off", @placeholder = "select payment method", @title = "Select payment method" } })*@
+                <label for="PaymentMethod">Payment method</label>
+                <select class="form-control" name="PaymentMethod" id="PaymentMethod">
+                    <option value="Cash" selected>Cash</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Other">Other</option>
+                </select>
+                @Html.ValidationMessageFor(model => model.PaymentMethod, "", new { @class = "text-danger" })
+            </div>
+            <div class="form-group">
+                <label for="PaymentAmount">Payment amount</label>
+                @Html.EditorFor(model => model.PaymentAmount, new { htmlAttributes = new { @class = "form-control", @autocomplete = "off", @placeholder = "Enter new amount", @title = "Enter new amount" } })
+                @Html.ValidationMessageFor(model => model.PaymentAmount, "", new { @class = "text-danger" })
+            </div>
+            <div class="form-group">
+                <label for="Remarks">Remarks</label>
+                @Html.TextAreaFor(model => model.Remarks, new { @class = "form-control", @rows = 1, @autocomplete = "off", @placeholder = "Remarks", @title = "Remarks" })
+                @Html.ValidationMessageFor(model => model.Remarks, "", new { @class = "text-danger" })
+            </div>
+        </div>
+        <div class="inv-payment-actions">
+            <input type="submit" value="Add Payment" class="btn btn-info add-new" />
+        </div>
+    </section>
+
 
     <input type="hidden" name="Id" id="Id" value="0" />
     <input type="hidden" name="SOId" id="SOId" value="@ViewBag.id" />
@@ -105,6 +122,8 @@
 
 
 }
+
+</div>
 
 @*<div>
     @Html.ActionLink("Back to Lager", "Index","CustomerLedger")

@@ -22,10 +22,10 @@
     @Html.ValidationSummary(true, "", new { @class = "text-danger" })
     <div class="container" id="container">
         @Html.HiddenFor(model => model.PurchaseOrder.Id)
-        <div class="table-wrapper">
+        <div class="table-wrapper inv-order-form">
             <div class="table-title">
                 <div class="row">
-                    <div class="col-sm-offset-5"><h2>Purchase <b>@(String.Equals(Convert.ToString((object)ViewBag.IsReturn), "true", StringComparison.OrdinalIgnoreCase) ? "Return" : "Order")</b></h2></div>
+                    <div class="col-sm-offset-5 inv-form-head"><p class="inv-form-kicker">Purchasing / Edit</p><h2>Purchase <b>@(String.Equals(Convert.ToString((object)ViewBag.IsReturn), "true", StringComparison.OrdinalIgnoreCase) ? "Return" : "Order")</b></h2><p class="inv-form-help">Choose a supplier, add items, then review the totals before saving.</p></div>
                     @*<div class="col-sm-4">
                             <button type="button" id="addNewRow" class="btn btn-info add-new"><i class="fa fa-plus"></i> Add New</button>
                         </div>*@
@@ -48,6 +48,7 @@
                 </div>
 
             </div>
+            <h3 class="inv-order-step">Items</h3>
             <table id="selectedProducts" class="table table-bordered">
                 <thead>
                     <tr>
@@ -174,6 +175,7 @@
             </div>
 
             <div style="display:inline" id="dvCalculations">
+                <h3 class="inv-order-step inv-order-step-totals">Payment and totals</h3>
                 <table id="grandTotal" class="table borderless">
                     <thead>
                         <tr>
@@ -437,7 +439,7 @@
         TempData["Action"] = "Create";*@
     @*<input type="hidden" name="SupplierId" value="@ViewBag.Data1" />
         <input type="hidden" name="SupplierId" value="@ViewBag.Data1" />*@
-    <div class="form-horizontal">
+    <div class="form-horizontal inv-inline-form">
 
         <h4>Add New Supplier</h4>
         <hr />

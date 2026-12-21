@@ -289,3 +289,190 @@
     .inventory-ui .info-box-text { font-size: 12px; font-weight: 650; white-space: normal; }
     .inventory-ui .info-box-number { font-size: 22px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 }
+
+/* Inventory input workspaces. Scoped to editable forms; invoices and lists stay unchanged. */
+@media screen {
+    .inventory-ui {
+        --inv-field-surface: #fff;
+        --inv-field-tint: #f6f9fd;
+        --inv-field-ink: #182e4a;
+        --inv-field-muted: #4f637b;
+        --inv-field-accent: #1658b8;
+        --inv-field-border: #d5e1ef;
+    }
+    html[data-theme="dark"] .inventory-ui {
+        --inv-field-surface: var(--panel);
+        --inv-field-tint: #1b2d45;
+        --inv-field-ink: var(--text);
+        --inv-field-muted: var(--subtle);
+        --inv-field-accent: var(--link);
+        --inv-field-border: var(--line);
+    }
+    .inventory-ui .content .inv-form-page { width: 100%; max-width: 940px; margin-inline: auto !important; }
+    .inventory-ui .content .inv-form-card {
+        overflow: visible;
+        border-color: var(--inv-field-border);
+        border-radius: 16px;
+        background: var(--inv-field-surface);
+        box-shadow: 0 6px 24px #13294b10;
+    }
+    .inventory-ui .content .inv-form-head {
+        padding: clamp(16px, 3vw, 30px);
+        border: 1px solid var(--inv-field-border);
+        border-radius: 14px;
+        background: var(--inv-field-tint);
+    }
+    .inventory-ui .content > .inv-form-head { max-width: 940px; margin-bottom: 14px; }
+    .inventory-ui .content .inv-form-card > .inv-form-head {
+        border-width: 0 0 1px;
+        border-radius: 16px 16px 0 0;
+        background: linear-gradient(128deg, #f6faff, #e9f2ff);
+    }
+    .inventory-ui .inv-form-kicker {
+        margin: 0 0 5px;
+        color: var(--inv-field-accent);
+        font-size: .85em;
+        font-weight: 750;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+    }
+    .inventory-ui .content .inv-form-head :is(h1,h2) {
+        color: var(--inv-field-ink);
+        margin: 0 0 6px;
+        font: 740 clamp(22px, 3vw, 32px)/1.18 system-ui, sans-serif;
+        letter-spacing: -.025em;
+        overflow-wrap: anywhere;
+    }
+    .inventory-ui .inv-form-help { margin: 0; color: var(--inv-field-muted); line-height: 1.5; }
+    .inventory-ui .content form .inv-form-card .box-body,
+    .inventory-ui .content .inv-form-card form .box-body { padding: clamp(16px, 3vw, 30px); }
+    .inventory-ui .inv-form-stack { display: grid; gap: 22px; }
+    .inventory-ui .inv-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px 20px;
+        align-items: start;
+    }
+    .inventory-ui .inv-form-grid > .form-group,
+    .inventory-ui .inv-inline-form > .form-group { min-width: 0; margin: 0; }
+    .inventory-ui .inv-form-grid > :is(.inv-form-wide,.validation-summary-errors),
+    .inventory-ui .inv-form-grid > .form-group:has(textarea),
+    .inventory-ui .inv-inline-form > :is(h4, hr, .validation-summary-errors),
+    .inventory-ui .inv-inline-form > .form-group:has(textarea,input[type="submit"]) { grid-column: 1 / -1; }
+    .inventory-ui :is(.inv-form-stack,.inv-form-grid,.inv-inline-form) > .validation-summary-valid { display: none; }
+    .inventory-ui .inv-form-section {
+        min-inline-size: 0;
+        margin: 0;
+        padding: 12px 14px 14px;
+        border: 1px solid var(--inv-field-border);
+        border-radius: 12px;
+        background: var(--inv-field-tint);
+    }
+    .inventory-ui .inv-form-section legend {
+        float: none;
+        width: auto;
+        margin: 0;
+        padding: 0 8px;
+        border: 0;
+        background: var(--inv-field-surface);
+        color: var(--inv-field-ink);
+        font-size: 15px;
+        font-weight: 720;
+    }
+    .inventory-ui .content :is(.inv-form-card,.inv-inline-form,.inv-order-form,.inv-payment-workspace) label {
+        color: var(--inv-field-ink);
+        font-weight: 680;
+        margin-bottom: 6px;
+    }
+    .inventory-ui .content :is(.inv-form-card,.inv-inline-form,.inv-order-form,.inv-payment-workspace) .form-control {
+        color: var(--inv-field-ink);
+        border-radius: 8px;
+    }
+    .inventory-ui .content :is(.inv-form-card,.inv-inline-form,.inv-payment-workspace) .form-control,
+    .inventory-ui .content .inv-order-form :is(.table-title,.inventory-scroll:has(#selectedProducts)) .form-control {
+        min-width: 0;
+        min-height: 44px;
+        padding-block: 8px;
+    }
+    .inventory-ui .content .inv-order-form #selectedProducts .form-control { min-width: 76px; }
+    .inventory-ui .inv-form-card .form-group .field-validation-error {
+        display: block;
+        margin-top: 5px;
+        overflow-wrap: anywhere;
+    }
+    .inventory-ui .content .inv-form-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 14px clamp(16px, 3vw, 30px);
+        border-radius: 0 0 16px 16px;
+    }
+    .inventory-ui .content :is(.inv-form-actions,.inv-inline-form,.inv-payment-workspace) input[type="submit"] { min-height: 44px; }
+    .inventory-ui .content .inv-inline-form {
+        display: grid;
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: 16px 20px;
+        align-items: start;
+        max-width: 940px;
+        border-radius: 14px;
+    }
+    .inventory-ui .inv-inline-form > .form-group > [class*="col-md-"] {
+        float: none;
+        display: block;
+        width: 100%;
+        margin-left: 0;
+        padding-inline: 0;
+        text-align: left;
+    }
+    .inventory-ui .inv-inline-form > .form-group > label { padding-top: 0; }
+    .inventory-ui .content .inv-order-form { border-radius: 16px; }
+    .inventory-ui .inv-order-form .table-title > .row:first-child { margin: 0 0 14px; }
+    .inventory-ui .inv-order-form .table-title > .row:nth-of-type(2) { row-gap: 12px; }
+    .inventory-ui .inv-order-form .inv-order-step {
+        padding: 9px 12px;
+        margin: 12px 0 6px;
+        border-inline-start: 3px solid var(--inv-field-accent);
+        border-radius: 6px;
+        background: var(--inv-field-tint);
+        color: var(--inv-field-ink);
+        font-size: 16px;
+        font-weight: 720;
+    }
+    .inventory-ui .inv-payment-workspace .inv-payment-order {
+        margin: 12px 0 8px;
+        color: var(--inv-field-muted);
+        font-weight: 650;
+    }
+    .inventory-ui .inv-payment-summary {
+        display: grid;
+        grid-template-columns: repeat(3,minmax(0,1fr));
+        gap: 10px;
+        margin: 0 0 16px;
+    }
+    .inventory-ui .inv-payment-summary > div {
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid var(--inv-field-border);
+        border-radius: 10px;
+        background: var(--inv-field-surface);
+    }
+    .inventory-ui .inv-payment-summary dd { margin: 4px 0 0; color: var(--inv-field-ink); font-weight: 730; }
+    .inventory-ui .content .inv-payment-table { background: var(--inv-field-surface); min-width: 690px; }
+    .inventory-ui .inv-payment-editor {
+        margin-top: 16px;
+        padding: clamp(14px, 3vw, 24px);
+        border: 1px solid var(--inv-field-border);
+        border-radius: 14px;
+        background: var(--inv-field-surface);
+    }
+    .inventory-ui .content .inv-payment-editor h2 { margin: 0 0 16px; font-size: 21px; }
+    .inventory-ui .inv-payment-actions { margin-top: 15px; }
+}
+@media screen and (max-width: 767px) {
+    .inventory-ui :is(.inv-form-grid,.content .inv-inline-form) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .inventory-ui .inv-form-section { padding-inline: 12px; }
+    .inventory-ui .inv-order-form .table-title :is(.col-sm-6,.col-sm-12) + :is(.col-sm-6,.col-sm-12) { margin-top: 12px; }
+    .inventory-ui .inv-payment-summary { gap: 6px; }
+    .inventory-ui .inv-payment-summary > div { padding: 8px; }
+}

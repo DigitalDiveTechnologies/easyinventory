@@ -107,3 +107,122 @@ body.login-page {
 .login-page .btn-primary:hover { background: #103f85; }
 .login-page :focus-visible { outline: 3px solid #1658b8; outline-offset: 2px; }
 .login-page .login-copyright { color: #435872; }
+
+/* Inventory staff sign-in. Keep the existing field and form contracts. */
+body.login-page:has(.inventory-signin) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(14px, 4vw, 42px) 0;
+    background: radial-gradient(ellipse at 4% 10%, #d9eafe 0, transparent 55%), #edf4fa;
+}
+html[data-theme="dark"] body.login-page:has(.inventory-signin) {
+    background: radial-gradient(ellipse at 4% 10%, #162e4b 0, transparent 55%), var(--night);
+}
+.login-page:has(.inventory-signin) .inventory-theme-bar {
+    width: min(100% - 32px, 960px);
+    margin-inline: auto;
+    padding: 0;
+}
+.login-page .login-box.inventory-signin {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    width: min(100% - 32px, 960px);
+    max-width: none;
+    margin: 0 auto;
+    border: 1px solid #cbd9e7;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 25px 60px #14294120;
+}
+html[data-theme="dark"] .login-page .login-box.inventory-signin { border-color: var(--line); }
+.inventory-signin .inventory-signin-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(32px, 6vw, 74px);
+    padding: clamp(24px, 5vw, 52px);
+    color: #f5fbff;
+    background:
+        radial-gradient(circle at 110% -15%, #25a39d66 0, transparent 46%),
+        linear-gradient(150deg, #142c4c, #0d3b63 64%, #135664);
+}
+.inventory-signin-wordmark {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 19px;
+    line-height: 1.25;
+    letter-spacing: -.015em;
+}
+.inventory-signin-mark {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid #91d9ce;
+    border-radius: 12px;
+    color: #b4f1e8;
+    background: #ffffff16;
+}
+.inventory-signin-kicker {
+    margin: 0 0 10px;
+    font-size: 12px;
+    letter-spacing: .13em;
+    font-weight: 750;
+}
+.inventory-signin-intro .inventory-signin-kicker { color: #a5e8df; }
+.inventory-signin-intro h2 {
+    color: inherit;
+    font: 700 clamp(26px, 4.2vw, 45px)/1.13 system-ui, "Segoe UI", sans-serif;
+    letter-spacing: -.045em;
+    margin: 0 0 14px;
+    text-wrap: balance;
+}
+.inventory-signin-intro > p:last-child {
+    max-width: 32ch;
+    color: #d3e9f5;
+    margin: 0;
+    font-size: 15px;
+}
+.inventory-signin-features {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.inventory-signin-features li {
+    padding: 6px 11px;
+    border: 1px solid #92c1d6;
+    border-radius: 999px;
+    font-size: 13px;
+}
+.inventory-signin-features i { color: #b4f1e8; margin-right: 4px; }
+.login-page .inventory-signin .inventory-signin-panel {
+    align-content: center;
+    padding: clamp(28px, 5vw, 56px);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+.inventory-signin-panel .inventory-signin-kicker { color: #235b8b; }
+.login-page .inventory-signin .login-box-msg {
+    padding: 0;
+    font: 700 clamp(28px, 4vw, 38px)/1.12 system-ui, "Segoe UI", sans-serif;
+    letter-spacing: -.035em;
+}
+.inventory-signin-help { margin: 11px 0 25px; color: #425873; font-size: 15px; }
+html[data-theme="dark"] .inventory-signin-panel .inventory-signin-kicker { color: var(--link); }
+html[data-theme="dark"] .inventory-signin-help { color: var(--subtle); }
+.login-page .inventory-signin .form-group { margin-bottom: 18px; }
+.login-page .inventory-signin .login-submit { margin: 23px 0 0; }
+.inventory-signin .login-submit i { margin-left: 6px; }
+@media (max-width: 680px) {
+    .login-page .login-box.inventory-signin { grid-template-columns: minmax(0, 1fr); }
+    .inventory-signin .inventory-signin-brand { gap: 0; padding: 16px 20px; }
+    .inventory-signin-intro, .inventory-signin-features { display: none; }
+    .login-page .inventory-signin .inventory-signin-panel { padding: 24px 20px 28px; }
+}

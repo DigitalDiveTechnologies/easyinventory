@@ -5,82 +5,62 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
-<h2>@*Create New Customer*@</h2>
-<div class="content-wrapper">
-    <section class="content">
-        <div class="row">
-            <!-- left column -->
-            <div class="col-md-6">
-                <!-- general form elements -->
-                <div class="box box-primary">
-                    <div class="box-header with-border">
-                        <h3 class="box-title">My Business Info</h3>
+<div class="inv-form-page">
+    <section class="box inv-form-card" aria-labelledby="business-info-title">
+        <header class="box-header inv-form-head">
+            <p class="inv-form-kicker">Settings / Business profile</p>
+            <h1 id="business-info-title">My Business Info</h1>
+            <p class="inv-form-help">Manage how your business is identified on invoices and in Inventory.</p>
+        </header>
+
+        @using (Html.BeginForm())
+        {
+            @Html.AntiForgeryToken()
+            <div class="box-body inv-form-stack">
+                @Html.ValidationSummary(true, "", new { @class = "text-danger" })
+
+                <fieldset class="inv-form-grid inv-form-section">
+                    <legend>Business details</legend>
+                    <div class="form-group">
+                        @Html.LabelFor(model => model.BizName, "Business name", htmlAttributes: new { @class = "control-label" })
+                        @Html.EditorFor(model => model.BizName, new { htmlAttributes = new { @class = "form-control", autocomplete = "organization" } })
+                        @Html.ValidationMessageFor(model => model.BizName, "", new { @class = "text-danger" })
                     </div>
-                    @using (Html.BeginForm())
-                    {
-                        @Html.AntiForgeryToken()
-                        <form role="form">
-                            <div class="box-body">
-                                @Html.ValidationSummary(true, "", new { @class = "text-danger" })
+                    <div class="form-group">
+                        @Html.LabelFor(model => model.Tagline, "Tagline", htmlAttributes: new { @class = "control-label" })
+                        @Html.EditorFor(model => model.Tagline, new { htmlAttributes = new { @class = "form-control" } })
+                        @Html.ValidationMessageFor(model => model.Tagline, "", new { @class = "text-danger" })
+                    </div>
+                    <div class="form-group inv-form-wide">
+                        @Html.LabelFor(model => model.BizAddress, "Business address", htmlAttributes: new { @class = "control-label" })
+                        @Html.EditorFor(model => model.BizAddress, new { htmlAttributes = new { @class = "form-control", autocomplete = "street-address" } })
+                        @Html.ValidationMessageFor(model => model.BizAddress, "", new { @class = "text-danger" })
+                    </div>
+                </fieldset>
 
-                                <div class="form-group">
-                                    @Html.LabelFor(model => model.BizName, htmlAttributes: new { @class = "control-label" })
-
-                                    @Html.EditorFor(model => model.BizName, new { htmlAttributes = new { @class = "form-control" } })
-                                    @Html.ValidationMessageFor(model => model.BizName, "", new { @class = "text-danger" })
-
-                                </div>
-                                <div class="form-group">
-                                    @Html.LabelFor(model => model.Tagline, htmlAttributes: new { @class = "control-label" })
-
-                                    @Html.EditorFor(model => model.Tagline, new { htmlAttributes = new { @class = "form-control" } })
-                                    @Html.ValidationMessageFor(model => model.Tagline, "", new { @class = "text-danger" })
-
-                                </div>
-                                <div class="form-group">
-                                    @Html.LabelFor(model => model.BizAddress, htmlAttributes: new { @class = "control-label" })
-
-                                    @Html.EditorFor(model => model.BizAddress, new { htmlAttributes = new { @class = "form-control" } })
-                                    @Html.ValidationMessageFor(model => model.BizAddress, "", new { @class = "text-danger" })
-
-                                </div>
-                                <div class="form-group">
-                                    @Html.LabelFor(model => model.Mobile, htmlAttributes: new { @class = "control-label" })
-
-                                    @Html.EditorFor(model => model.Mobile, new { htmlAttributes = new { @class = "form-control" } })
-                                    @*@Html.ValidationMessageFor(model => model.Balance, "", new { @class = "text-danger" })*@
-
-                                </div>
-
-                                <div class="form-group">
-                                    @Html.LabelFor(model => model.Email, htmlAttributes: new { @class = "control-label" })
-
-                                    @Html.EditorFor(model => model.Email, new { htmlAttributes = new { @class = "form-control" } })
-                                    @*@Html.ValidationMessageFor(model => model.Balance, "", new { @class = "text-danger" })*@
-
-                                </div>
-
-                                <div class="form-group">
-                                    @Html.LabelFor(model => model.Website, htmlAttributes: new { @class = "control-label" })
-
-                                    @Html.EditorFor(model => model.Website, new { htmlAttributes = new { @class = "form-control" } })
-                                    @*@Html.ValidationMessageFor(model => model.Balance, "", new { @class = "text-danger" })*@
-
-                                </div>
-
-                            </div>
-                            <div class="box-footer">
-                                <input type="submit" value="Update" class="btn btn-primary" />
-                                @*@Html.ActionLink("Back to List", "Index")*@
-                            </div>
-
-                        </form>
-                    }
-                </div>
+                <fieldset class="inv-form-grid inv-form-section">
+                    <legend>Contact details</legend>
+                    <div class="form-group">
+                        @Html.LabelFor(model => model.Mobile, "Phone number", htmlAttributes: new { @class = "control-label" })
+                        @Html.EditorFor(model => model.Mobile, new { htmlAttributes = new { @class = "form-control", autocomplete = "tel", inputmode = "tel" } })
+                    </div>
+                    <div class="form-group">
+                        @Html.LabelFor(model => model.Email, "Email address", htmlAttributes: new { @class = "control-label" })
+                        @Html.EditorFor(model => model.Email, new { htmlAttributes = new { @class = "form-control", autocomplete = "email", inputmode = "email" } })
+                    </div>
+                    <div class="form-group inv-form-wide">
+                        @Html.LabelFor(model => model.Website, "Website", htmlAttributes: new { @class = "control-label" })
+                        @Html.EditorFor(model => model.Website, new { htmlAttributes = new { @class = "form-control", autocomplete = "url", inputmode = "url" } })
+                    </div>
+                </fieldset>
             </div>
-        </div>
+            <div class="box-footer inv-form-actions">
+                <input type="submit" value="Update" class="btn btn-primary" />
+            </div>
+        }
     </section>
 </div>
+
 @section Scripts {
     @Scripts.Render("~/bundles/jqueryval")
 }
