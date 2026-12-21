@@ -1,7 +1,7 @@
 name: Inventory full UI release checks
 on:
   push:
-    branches: [design/inventory-dashboard-v2]
+    branches: [ui/inventory-input-refresh]
 permissions:
   contents: read
 jobs:

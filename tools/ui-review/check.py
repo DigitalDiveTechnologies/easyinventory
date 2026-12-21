@@ -32,6 +32,19 @@ with sync_playwright() as api:
     print(response.status,page.url,page.title())
     check_reload(page)
     capture('login')
+    assert page.get_by_role('main', name='Sign in').count() == 1
+    assert page.get_by_label('Username', exact=True).get_attribute('id') == 'Login'
+    assert page.get_by_label('Password', exact=True).get_attribute('autocomplete') == 'current-password'
+    assert page.locator('.login-form input[name=__RequestVerificationToken]').count() == 1
+    for width in (320, 390, 1440):
+        page.set_viewport_size(dict(width=width, height=900))
+        for theme in ('light', 'dark'):
+            page.locator('#inventory-theme').select_option(theme)
+            assert page.locator('html').get_attribute('data-theme') == theme
+            assert page.locator('body').evaluate('b => b.scrollWidth <= innerWidth + 1')
+            assert page.locator('.login-submit button').is_visible()
+    page.set_viewport_size(dict(width=1440, height=900))
+    print('Sign-in form controls and both themes fit at 320, 390 and 1440 px')
     with page.expect_navigation(wait_until='load',timeout=30000):
         page.locator('.login-submit button').press('Enter')
     print('Empty submission',page.title())
@@ -71,6 +84,15 @@ with sync_playwright() as api:
                                 routes.append(payment)
             assert res.ok and page.locator('body.inventory-ui').count()
             capture(linked.get(route,re.sub(r'\W','-',route[1:])))
+            if route == '/MyBusinessInfoes/Edit/1':
+                assert page.get_by_label('Business name', exact=True).get_attribute('id') == 'BizName'
+                assert page.get_by_label('Business address', exact=True).get_attribute('id') == 'BizAddress'
+                for width in (320, 390, 1440):
+                    page.set_viewport_size(dict(width=width, height=900))
+                    assert page.locator('#BizName').evaluate(
+                        'e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth + 1')
+                page.set_viewport_size(dict(width=1440, height=900))
+                print('Business Info labels and responsive controls passed')
             if route == '/Customers/Edit/1':
                 page.fill('#Name','River Books QA')
                 page.click('input[type=submit][value=Update]', timeout=15000)

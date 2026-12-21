@@ -3,12 +3,30 @@
     Layout = "~/Views/Shared/_LayoutLogin.cshtml";
 }
 
-<div class="login-box">
-    <div class="login-logo">
-        <b>Digital Dive</b> Inventory
-    </div>
-    <div class="login-box-body">
-        <h1 class="login-box-msg">Sign in</h1>
+<main class="login-box inventory-signin" aria-labelledby="inventory-signin-title">
+    <section class="inventory-signin-brand" aria-label="Digital Dive Inventory">
+        <div class="inventory-signin-wordmark">
+            <span class="inventory-signin-mark" aria-hidden="true"><i class="fa fa-cubes"></i></span>
+            <span>Digital Dive <strong>Inventory</strong></span>
+        </div>
+
+        <div class="inventory-signin-intro">
+            <p class="inventory-signin-kicker">INVENTORY WORKSPACE</p>
+            <h2>Stock, sales and purchases in one place</h2>
+            <p>Manage your products and follow what comes in and goes out.</p>
+        </div>
+
+        <ul class="inventory-signin-features" aria-label="Inventory modules">
+            <li><i class="fa fa-cube" aria-hidden="true"></i> Stock</li>
+            <li><i class="fa fa-line-chart" aria-hidden="true"></i> Sales</li>
+            <li><i class="fa fa-shopping-cart" aria-hidden="true"></i> Purchases</li>
+        </ul>
+    </section>
+
+    <section class="login-box-body inventory-signin-panel" aria-labelledby="inventory-signin-title">
+        <p class="inventory-signin-kicker">STAFF ACCESS</p>
+        <h1 id="inventory-signin-title" class="login-box-msg">Sign in</h1>
+        <p class="inventory-signin-help">Use your Inventory username and password.</p>
 
         @if (ViewBag.Error != null)
         {
@@ -19,7 +37,7 @@
         {
             @Html.AntiForgeryToken()
             <div class="form-group">
-                <label for="Login">Login</label>
+                <label for="Login">Username</label>
                 <input class="form-control" type="text" id="Login" name="Login" autocomplete="username" autofocus="autofocus" />
             </div>
             <div class="form-group">
@@ -27,8 +45,8 @@
                 <input class="form-control" type="password" id="Password" name="Password" autocomplete="current-password" />
             </div>
             <div class="form-group login-submit">
-                <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+                <button type="submit" class="btn btn-primary btn-block">Sign in <i class="fa fa-arrow-right" aria-hidden="true"></i></button>
             </div>
         }
-    </div>
-</div>
+    </section>
+</main>
