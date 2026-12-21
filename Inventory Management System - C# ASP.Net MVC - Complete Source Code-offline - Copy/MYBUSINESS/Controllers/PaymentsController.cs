@@ -240,10 +240,27 @@ namespace MYBUSINESS.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult DeleteConfirmed(int id)
         {
-            Payment payment = db.Payments.Find(id);
-            db.Payments.Remove(payment);
-            db.SaveChanges();
-            return RedirectToAction("Index");
+            using (var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable))
+            {
+                var payment = db.Payments.Find(id);
+                if (payment == null) return HttpNotFound();
+                if (String.IsNullOrWhiteSpace(payment.SOId)) return new HttpStatusCodeResult(409, "Payment has no linked sale.");
+                var order = db.SOes.Find(payment.SOId);
+                if (order == null || !order.CustomerId.HasValue || !order.Balance.HasValue)
+                    return new HttpStatusCodeResult(409, "Payment has no reconciled sale balance.");
+                var customer = db.Customers.Find(order.CustomerId.Value);
+                if (customer == null || !customer.Balance.HasValue)
+                    return new HttpStatusCodeResult(409, "Payment has no reconciled customer balance.");
+
+                // Reverse the signed movement exactly once, without changing invoice dates or stock.
+                order.BillPaid -= payment.PaymentAmount;
+                order.Balance += payment.PaymentAmount;
+                customer.Balance += payment.PaymentAmount;
+                db.Payments.Remove(payment);
+                db.SaveChanges();
+                transaction.Commit();
+            }
+            return RedirectToAction("Index", "SOSR");
         }
         // GET: Payments/Details/5
         public ActionResult Details(int? id)

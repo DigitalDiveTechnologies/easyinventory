@@ -85,3 +85,25 @@
         margin-bottom: 12px;
     }
 }
+
+body.login-page {
+    background: linear-gradient(155deg,#152943 0%,#174784 40%,#edf3fa 40%);
+    color: #18283f;
+    min-height: 100vh;
+    padding: clamp(40px,10vh,100px) 0 32px;
+    font-family: system-ui, "Segoe UI", sans-serif;
+}
+.login-page .login-box { margin: 0 auto; }
+.login-page .login-logo { color: white; letter-spacing: -.03em; }
+.login-page .login-box-body {
+    border: 1px solid #d9e2ef;
+    border-radius: 16px;
+    box-shadow: 0 16px 40px #15294320;
+}
+.login-page .login-box-msg { text-align: left; color: #18283f; font-size: 23px; font-weight: 650; }
+.login-page .login-form :is(.btn,.form-control) { min-height: 46px; border-radius: 7px; }
+.login-page .login-form .form-control { border-color: #8799af; font-size: 16px; }
+.login-page .btn-primary { background: #1658b8; font-weight: 600; }
+.login-page .btn-primary:hover { background: #103f85; }
+.login-page :focus-visible { outline: 3px solid #1658b8; outline-offset: 2px; }
+.login-page .login-copyright { color: #435872; }

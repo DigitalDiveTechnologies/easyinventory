@@ -240,4 +240,69 @@ with sync_playwright() as api:
     # Chromium may place the first number directly after the product text.
     assert re.search(r'DEMO Widget\s*5 0 5 0 5\b',content),content
     print('PASS stock print request and Chromium PDF')
+    page.emulate_media(media='screen')
+    for days in (7, 30):
+        visit('/Dashboard?days='+str(days))
+        assert page.get_by_role('heading', name='Operations dashboard').is_visible()
+        assert page.get_by_role('heading', name='Sales vs purchases').is_visible()
+        assert page.locator(".dd-chooser [aria-current='true']").inner_text() == str(days)+' days'
+        assert page.locator('svg polyline.dd-series').count() == 2
+        page.get_by_text('View exact chart values', exact=True).click()
+        tr=page.locator('details tbody tr')
+        assert tr.count() == days
+        def amount_for(key):
+            return float(page.locator('.dd-metrics article').filter(has_text=key).locator('strong').inner_text().replace(',',''))
+        assert amount_for('Sales in period') == sum(float(r[1].replace(',','')) for r in [row.locator('td,th').all_inner_texts() for row in tr.all()])
+        assert amount_for('Purchases in period') == sum(float(r[2].replace(',','')) for r in [row.locator('td,th').all_inner_texts() for row in tr.all()])
+    shot('dashboard-v2-desktop')
+    page.set_viewport_size({'width':390,'height':850})
+    visit('/Dashboard?days=30')
+    page.get_by_text('View exact chart values', exact=True).click()
+    page.locator('#inventory-theme').select_option('dark')
+    assert page.locator('html').get_attribute('data-theme') == 'dark'
+    assert page.locator('.dd-work').evaluate('e=>getComputedStyle(e).getPropertyValue("--dd-bg").trim()') == '#111d1c'
+    page.reload(wait_until='domcontentloaded')
+    assert page.locator('#inventory-theme').input_value() == 'dark'
+    shot('dashboard-v2-mobile-dark')
+    page.locator('#inventory-theme').select_option('light')
+    assert page.locator('.dd-work').evaluate('e=>getComputedStyle(e).getPropertyValue("--dd-bg").trim()') == '#f3f6f5'
+    shot('dashboard-v2-mobile')
+    widths = page.locator('.dd-work').evaluate("""el => {
+        const box = el.getBoundingClientRect(), list = [...el.querySelectorAll('*')];
+        return {inner: innerWidth, client: el.clientWidth, scroll: el.scrollWidth,
+                children: list.map(n => {const r = n.getBoundingClientRect();
+                    return {tag:n.tagName, cls:n.getAttribute('class'), width:Math.round(r.width), right:Math.round(r.right),
+                    outside: r.right > box.right + 1 && !n.closest('.dd-table')};
+                }).filter(n=>n.outside).slice(0,12)};
+    }""")
+    assert widths['scroll'] <= widths['client'] + 1, widths
+    print('PASS Dashboard v2 periods, chart values and 390px containment')
+    # All receipts here are fixture-generated in isolated LocalDB.
+    payment_id, order_id, old_paid, bill_paid, order_balance, customer_id, customer_balance = query(
+        "SELECT TOP 1 p.Id,p.SOId,p.PaymentAmount,s.BillPaid,s.Balance,s.CustomerId,c.Balance "
+        "FROM Payment p JOIN SO s ON s.Id=p.SOId JOIN Customer c ON c.Id=s.CustomerId "
+        "WHERE p.PaymentAmount>0 ORDER BY p.Id"
+    )[0]
+    visit('/Payments/Details/'+str(payment_id))
+    visit('/Payments/Edit/'+str(payment_id))
+    fill('PaymentAmount',str(old_paid+1))
+    with page.expect_navigation(timeout=30000) as edited:
+        page.get_by_role('button',name='Update',exact=True).click()
+    assert edited.value.ok and query('SELECT PaymentAmount FROM Payment WHERE Id='+str(payment_id)) == [(old_paid+1,)]
+    assert query('SELECT Balance FROM Customer WHERE Id='+str(customer_id)) == [(customer_balance-1,)]
+    # A receipt Edit may rebase the invoice to its current customer balance.
+    # Compare Delete with the actual post-edit ledger, not a prior historical snapshot.
+    sale_sql="SELECT BillPaid,Balance FROM SO WHERE Id='"+order_id.replace("'","''")+"'"
+    edited_paid,edited_balance=query(sale_sql)[0]
+    assert edited_paid == bill_paid+1
+    print('PASS payment edit and customer balance',flush=True)
+    visit('/Payments/Delete/'+str(payment_id))
+    with page.expect_navigation(timeout=30000) as deleted:
+        page.get_by_role('button',name='Delete',exact=True).click()
+    assert deleted.value.ok and not query('SELECT Id FROM Payment WHERE Id='+str(payment_id))
+    remaining=query('SELECT Balance FROM Customer WHERE Id='+str(customer_id))
+    assert remaining == [(customer_balance+old_paid,)], ('Payment delete did not restore customer balance',remaining)
+    sale_after=query(sale_sql)
+    assert sale_after == [(edited_paid-old_paid-1,edited_balance+old_paid+1)], ('Payment delete did not reverse the signed receipt on the sale',sale_after)
+    print('PASS payment delete and reversal',flush=True)
     browser.close()

@@ -1,0 +1,21 @@
+<div class="inventory-theme-bar">
+    <label for="inventory-theme">Theme
+        <select id="inventory-theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+        </select>
+    </label>
+</div>
+<script>
+    (function () {
+        var control = document.getElementById("inventory-theme");
+        var root = document.documentElement;
+        control.value = root.getAttribute("data-theme");
+        control.addEventListener("change", function () {
+            root.setAttribute("data-theme", control.value);
+            try {
+                window.localStorage.setItem("digitalDive.inventory.theme", control.value);
+            } catch (ignored) { /* The current page still works without storage. */ }
+        });
+    }());
+</script>
