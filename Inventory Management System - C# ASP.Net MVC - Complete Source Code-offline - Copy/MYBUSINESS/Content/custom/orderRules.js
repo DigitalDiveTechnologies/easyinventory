@@ -75,6 +75,7 @@
         }
         var subtotal = returned ? -gross : gross - discount;
         var previous = money($('#PreviousBalance').val() || '0');
+        if (!isFinite(previous)) reject('Select the account again to refresh its balance.');
         var due = rows().length ? previous + subtotal : 0;
         $('#subtotal').val(display(subtotal));
         $('#total').val(display(due));
@@ -102,7 +103,7 @@
                 original[id] = (original[id] || 0) + units(this);
             });
         }
-        $('<p id="order-message" class="alert alert-warning" role="status"></p>').insertBefore('#grandTotal');
+        $('<p id="order-message" class="text-danger" role="status" aria-live="polite"></p>').css({padding:'10px',fontWeight:600}).insertBefore('#grandTotal');
         ready = true;
         form.on('input change', 'input,select', function (event) {
             if (this.id === 'paid') manual = true;

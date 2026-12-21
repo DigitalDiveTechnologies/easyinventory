@@ -64,10 +64,13 @@ namespace MYBUSINESS.CustomClasses
         }
 
         // Only aggregate remaining piece counts are needed by the return form.
-        internal static Dictionary<string, decimal> ReturnLimits(BusinessContext db, string original)
+        internal static Dictionary<string, decimal> ReturnLimits(BusinessContext db, string original,
+            int? productId = null, int? supplierId = null)
         {
             var history = db.PODs.Where(x => x.ProductId.HasValue && x.PO.SupplierId.HasValue);
             if (original != null) history = history.Where(x => x.POId != original);
+            if (productId.HasValue) history = history.Where(x => x.ProductId == productId);
+            if (supplierId.HasValue) history = history.Where(x => x.PO.SupplierId == supplierId);
             return history.GroupBy(x => new { x.ProductId, x.PO.SupplierId })
                 .Select(g => new {
                     g.Key.ProductId, g.Key.SupplierId,
@@ -110,13 +113,11 @@ namespace MYBUSINESS.CustomClasses
                 {
                     // A POD has no originating invoice link. Match the supplier and
                     // product across purchases, deducting previous returns in pieces.
-                    var history = db.PODs.Where(x => x.ProductId == id && x.PO.SupplierId == party);
-                    if (original != null) history = history.Where(x => x.POId != original);
-                    var movements = history.ToList().Select(FromPurchase).ToList();
-                    var bought = movements.Where(x => x.Returned == false).Sum(x => x.Units);
-                    var sentBack = movements.Where(x => x.Returned == true).Sum(x => x.Units);
+                    decimal available;
+                    var limits = ReturnLimits(db, original, id, party);
                     // Opening inventory can predate purchase records.
-                    if (bought > 0 ? units > bought - sentBack : product.SupplierId != party)
+                    if (limits.TryGetValue(id + ":" + party, out available)
+                        ? units > available : product.SupplierId != party)
                         return "Check the original supplier and remaining purchased quantity.";
                 }
                 gross += group.Sum(x => x.Price.Value * x.Units);

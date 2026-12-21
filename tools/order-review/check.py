@@ -116,6 +116,17 @@ with sync_playwright() as api:
     fill('paid',10)
     rejected('forged pack',{'SaleOrderDetail[0].PerPack':'2'})
     rejected('forged balance',{'SaleOrder.Balance':'999'})
+    visit('/SOSR/Create?IsReturn=false')
+    choose('#customer','River')
+    choose('#name0','Pack sample')
+    page.click('#addNewRow')
+    choose('#name1','Pack sample')
+    page.select_option('#isPack1','false')
+    fill('quantity1',3)
+    assert amount('total')==90
+    rejected('mixed pack and pieces')
+    fill('quantity1',2)
+    assert submit.is_enabled() and amount('total') == 75
     order(False,qty=3)
     fill('purchasePrice0',-10)
     fill('discount',1.25)
@@ -135,6 +146,12 @@ with sync_playwright() as api:
     fill('discount',5)
     fill('paid',10)
     post(True,3,15,10)
+    visit('/SOSR/Index')
+    page.locator('a[href*="/SOSR/Edit/"][href*="update=True"]').first.click()
+    submit = page.locator('#CreateSO')
+    assert submit.is_enabled(), page.locator('#order-message').text_content()
+    page.locator('#selectedProducts input[id^=quantity]').first.fill('6')
+    rejected('oversell editing existing sale')
     order(False,qty=3)
     fill('discount',5)
     fill('paid',10)
@@ -159,7 +176,10 @@ with sync_playwright() as api:
     fill('paid',-10)
     shot('signed-refund')
     post(False,4,-5,-10,True)
-    assert query('SELECT count(*) FROM SOD')==[(2,)]
+    order(True,True,1)
+    fill('paid',-10)
+    post(True,5,-5,-10,True)
+    assert query('SELECT count(*) FROM SOD')==[(3,)]
     assert query('SELECT count(*) FROM POD')==[(3,)]
 
     visit('/StockTransections/Summary')

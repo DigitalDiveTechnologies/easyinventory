@@ -75,6 +75,16 @@ namespace MYBUSINESS.Controllers
             return View(prod);
         }
 
+        private void ValidatePricing(Product product)
+        {
+            if (product.PurchasePrice < 0 || decimal.Round(product.PurchasePrice, 2) != product.PurchasePrice)
+                ModelState.AddModelError("PurchasePrice", "Use a nonnegative price with at most two decimal places.");
+            if (product.SalePrice < 0 || decimal.Round(product.SalePrice, 2) != product.SalePrice)
+                ModelState.AddModelError("SalePrice", "Use a nonnegative price with at most two decimal places.");
+            if (!(product.PerPack >= 1))
+                ModelState.AddModelError("PerPack", "Per Pack must be at least one.");
+        }
+
         // POST: Products/Create
         // To protect from overposting attacks, please enable the specific properties you want to bind to, for 
         // more details see http://go.microsoft.com/fwlink/?LinkId=317598.
@@ -87,12 +97,7 @@ namespace MYBUSINESS.Controllers
                 product.Stock = 0;
             }
 
-            if (product.PurchasePrice < 0 || decimal.Round(product.PurchasePrice, 2) != product.PurchasePrice)
-                ModelState.AddModelError("PurchasePrice", "Use a nonnegative price with at most two decimal places.");
-            if (product.SalePrice < 0 || decimal.Round(product.SalePrice, 2) != product.SalePrice)
-                ModelState.AddModelError("SalePrice", "Use a nonnegative price with at most two decimal places.");
-            if (!(product.PerPack >= 1))
-                ModelState.AddModelError("PerPack", "Per Pack must be at least one.");
+            ValidatePricing(product);
             if (ModelState.IsValid) product.Stock *= product.PerPack;
 
             if (ModelState.IsValid)
@@ -137,12 +142,7 @@ namespace MYBUSINESS.Controllers
                 product.Stock = 0;
             }
 
-            if (product.PurchasePrice < 0 || decimal.Round(product.PurchasePrice, 2) != product.PurchasePrice)
-                ModelState.AddModelError("PurchasePrice", "Use a nonnegative price with at most two decimal places.");
-            if (product.SalePrice < 0 || decimal.Round(product.SalePrice, 2) != product.SalePrice)
-                ModelState.AddModelError("SalePrice", "Use a nonnegative price with at most two decimal places.");
-            if (!(product.PerPack >= 1))
-                ModelState.AddModelError("PerPack", "Per Pack must be at least one.");
+            ValidatePricing(product);
             if (ModelState.IsValid) product.Stock *= product.PerPack;
 
 

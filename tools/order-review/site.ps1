@@ -138,6 +138,8 @@ INSERT dbo.Department (Id,Name) VALUES (1,'Retail')
 INSERT dbo.Location (Id,Name) VALUES (1,'Front counter')
 INSERT dbo.Product (Id,Name,PurchasePrice,SalePrice,Stock,PerPack,totalPiece,Saleable,SupplierId,LocationId,ReOrder)
 VALUES (1,'DEMO Widget',10,15,5,1,5,1,1,1,2)
+INSERT dbo.Product (Id,Name,PurchasePrice,SalePrice,Stock,PerPack,totalPiece,Saleable,SupplierId,LocationId,ReOrder)
+VALUES (2,'Pack sample',10,15,5,3,5,1,1,1,2)
 INSERT dbo.Supplier (Id,Name,Address,Balance) VALUES (2,'Other Supply','Test',0)
 '@
 Set-Target $f $f.Id
