@@ -995,6 +995,7 @@ namespace MYBUSINESS.Controllers
             saleOrderViewModel.Products = db.Products;
             saleOrderViewModel.Customers = db.Customers;
             saleOrderViewModel.SaleOrderDetail = sod;
+            if (update) sO.PrevBalance = OrderRules.OpeningForEdit(sO);
             sO.Id = Encryption.Encrypt(sO.Id, "BZNS");
             saleOrderViewModel.SaleOrder = sO;
             int orderQty = 0;

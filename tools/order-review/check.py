@@ -164,6 +164,23 @@ with sync_playwright() as api:
     assert query('SELECT Balance FROM Customer WHERE Id=1') == [(15,)]
     assert query('SELECT SUM(PaymentAmount) FROM Payment') == [(10,)]
     print('PASS legitimate sale edit with partial payment')
+    visit('/SOSR/Index')
+    token = page.locator('a[href*="/SOSR/PrintSO3/"]').first.get_attribute('href').split('/')[-1]
+    visit('/Payments/Create?custName=River&orderNo=1&id='+token)
+    fill('PaymentAmount',5)
+    with page.expect_navigation(timeout=30000) as payment:
+        page.locator('input[value="Add Payment"]').click()
+    assert payment.value.ok and query('SELECT Balance FROM Customer WHERE Id=1') == [(10,)]
+    visit('/SOSR/Index')
+    page.locator('a[href*="/SOSR/Edit/"][href*="update=True"]').first.click()
+    assert amount('paid') == 15 and amount('balance') == 10, (amount('paid'),amount('balance'))
+    with page.expect_navigation(timeout=30000) as saved:
+        page.click('#CreateSO')
+    assert saved.value.ok, saved.value.status
+    assert query('SELECT Balance FROM Customer WHERE Id=1') == [(10,)]
+    assert query('SELECT BillPaid,Balance FROM SO') == [(15,10)]
+    assert query('SELECT SUM(PaymentAmount), COUNT(*) FROM Payment') == [(15,2)]
+    print('PASS separate payment and invoice re-save reconcile without duplicate charges')
     order(False,qty=3)
     fill('discount',5)
     fill('paid',10)
@@ -178,7 +195,7 @@ with sync_playwright() as api:
     choose('#supplier','Other')
     rejected('wrong supplier')
     order(True,True,1)
-    post(True,7,0,0,True)
+    post(True,7,0,-5,True)
     order(False,True,1)
     fill('paid',0)
     post(False,6,5,0,True)

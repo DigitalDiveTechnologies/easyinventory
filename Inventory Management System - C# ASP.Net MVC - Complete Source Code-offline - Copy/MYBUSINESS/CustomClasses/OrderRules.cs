@@ -32,6 +32,15 @@ namespace MYBUSINESS.CustomClasses
                 Price=x.PurchasePrice, Pack=x.PerPack, Packed=x.IsPack, Returned=x.SaleType };
         }
 
+        // A later receipt stores the balance immediately before that receipt
+        // in PrevBalance. Editing the invoice uses cumulative BillPaid, so
+        // reconstruct its opening balance rather than counting the sale twice.
+        internal static decimal OpeningForEdit(SO order)
+        {
+            var net = order.SaleOrderAmount - order.SaleReturnAmount - order.Discount;
+            return (order.Balance + order.BillPaid - net) ?? order.PrevBalance ?? 0m;
+        }
+
         internal static string Sale(BusinessContext db, SO bill, List<SOD> rows, SO original = null)
         {
             if (bill == null || bill.CustomerId == null || bill.SaleReturn == null ||
@@ -39,7 +48,7 @@ namespace MYBUSINESS.CustomClasses
                 return "Check the customer and order type.";
             var customer = db.Customers.Find(bill.CustomerId.Value);
             var previous = original != null && original.CustomerId == bill.CustomerId
-                ? original.PrevBalance : customer == null ? 0m : customer.Balance;
+                ? OpeningForEdit(original) : customer == null ? 0m : customer.Balance;
             var old = original == null ? new List<SOD>() : db.SODs.Where(x => x.SOId == original.Id).ToList();
             return Check(db, true, bill.SaleReturn.Value, bill.CustomerId.Value,
                 (rows ?? new List<SOD>()).Select(FromSale).ToList(), old.Select(FromSale),
