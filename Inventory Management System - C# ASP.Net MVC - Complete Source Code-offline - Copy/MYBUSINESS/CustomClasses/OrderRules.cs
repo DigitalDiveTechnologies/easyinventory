@@ -124,10 +124,10 @@ namespace MYBUSINESS.CustomClasses
                     // product across purchases, deducting previous returns in pieces.
                     decimal available;
                     var limits = ReturnLimits(db, original, id, party);
-                    // Opening inventory can predate purchase records.
-                    if (limits.TryGetValue(id + ":" + party, out available)
-                        ? units > available : product.SupplierId != party)
-                        return "Check the original supplier and remaining purchased quantity.";
+                    if (!limits.TryGetValue(id + ":" + party, out available))
+                        return "No documented purchase for this product from the selected supplier.";
+                    if (units > available)
+                        return "Return quantity exceeds the remaining documented purchases from this supplier.";
                 }
                 gross += group.Sum(x => x.Price.Value * x.Units);
                 if (!Money(gross)) return "Order value exceeds the supported range.";
