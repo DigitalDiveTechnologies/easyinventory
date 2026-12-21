@@ -277,4 +277,25 @@ with sync_playwright() as api:
     }""")
     assert widths['scroll'] <= widths['client'] + 1, widths
     print('PASS Dashboard v2 periods, chart values and 390px containment')
+    # All receipts here are fixture-generated in isolated LocalDB.
+    payment_id, order_id, old_paid, bill_paid, order_balance, customer_id, customer_balance = query(
+        "SELECT TOP 1 p.Id,p.SOId,p.PaymentAmount,s.BillPaid,s.Balance,s.CustomerId,c.Balance "
+        "FROM Payment p JOIN SO s ON s.Id=p.SOId JOIN Customer c ON c.Id=s.CustomerId "
+        "WHERE p.PaymentAmount>0 ORDER BY p.Id"
+    )[0]
+    visit('/Payments/Details/'+str(payment_id))
+    visit('/Payments/Edit/'+str(payment_id))
+    fill('PaymentAmount',str(old_paid+1))
+    with page.expect_navigation(timeout=30000) as edited:
+        page.get_by_role('button',name='Update',exact=True).click()
+    assert edited.value.ok and query('SELECT PaymentAmount FROM Payment WHERE Id='+str(payment_id)) == [(old_paid+1,)]
+    assert query('SELECT Balance FROM Customer WHERE Id='+str(customer_id)) == [(customer_balance-1,)]
+    print('PASS payment edit and customer balance',flush=True)
+    visit('/Payments/Delete/'+str(payment_id))
+    with page.expect_navigation(timeout=30000) as deleted:
+        page.get_by_role('button',name='Delete',exact=True).click()
+    assert deleted.value.ok and not query('SELECT Id FROM Payment WHERE Id='+str(payment_id))
+    remaining=query('SELECT Balance FROM Customer WHERE Id='+str(customer_id))
+    assert remaining == [(customer_balance+old_paid,)], ('Payment delete did not restore customer balance',remaining)
+    print('PASS payment delete and reversal',flush=True)
     browser.close()

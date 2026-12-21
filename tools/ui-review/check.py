@@ -4,6 +4,7 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'inventory-licensing'))
 from theme_review import theme_pair, check_reload
+from admin_controls import check_controls
 
 base = 'http://localhost:48744'
 routes = ["/Home/Index","/Dashboard/Index","/SOSR/Create?IsReturn=false","/SOSR/Create?IsReturn=true","/SOSR/Index","/POPR/Create?IsReturn=false","/POPR/Create?IsReturn=true","/POPR/Index","/Products/Create","/Products/Index","/StockTransections/Summary","/Customers/Create","/Customers/Index","/Suppliers/Create","/Suppliers/Index","/MyBusinessInfoes/Edit/1","/Employees/Edit/0","/Locations/Index","/Departments/Index","/SOSR/ProductWiseSale?productId=1","/SOSR/CustomerWiseSale?custId=1","/POPR/PerMonthPurchase?productId=1","/SOSR/PerMonthSale?productId=1"]
@@ -94,6 +95,7 @@ with sync_playwright() as api:
         for action in ['Edit','PrintSO3']:
             if not any(url.startswith('/'+module+'/'+action+'/') for url in linked):
                 errors.append(module+' missing '+action+' link')
+    errors.extend(check_controls(page,base,sys.argv[1],sys.argv[2]))
     browser.close()
     if errors:
         sys.exit('Review: '+str(errors))

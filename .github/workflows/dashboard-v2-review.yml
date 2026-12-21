@@ -75,6 +75,7 @@ jobs:
           retention-days: 7
   owner_licensing:
     needs: [admin_transactions, admin_screens]
+    if: ${{ always() && !cancelled() }}
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
