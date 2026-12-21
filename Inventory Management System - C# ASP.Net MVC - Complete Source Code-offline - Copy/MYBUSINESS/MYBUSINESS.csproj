@@ -253,6 +253,7 @@
     <Compile Include="CustomClasses\license.cs" />
     <Compile Include="CustomClasses\LMSFilter.cs" />
     <Compile Include="CustomClasses\SubscriptionRegistry.cs" />
+    <Compile Include="CustomClasses\OrderRules.cs" />
     <Compile Include="CustomClasses\OwnerPortalCredentials.cs" />
     <Compile Include="CustomClasses\MetaDataClasses\Payment_Metadata.cs" />
     <Compile Include="CustomClasses\MySaleType.cs" />
@@ -2791,6 +2792,7 @@
     <Content Include="Content\custom\downloads\jquery.mcautocomplete.js" />
     <Content Include="Content\custom\supplierPOPR1.js" />
     <Content Include="Content\custom\customerSOSR.js" />
+    <Content Include="Content\custom\orderRules.js" />
     <Content Include="Content\custom\supplier.js" />
     <Content Include="Content\custom\customer.js" />
     <Content Include="Content\custom\icon.css" />

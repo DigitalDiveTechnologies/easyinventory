@@ -12,7 +12,7 @@ var txtSerialNum = 0;
 var clickedTextboxId = "name0";
 var clickedIdNum = "";
 var x, y;
-var _total = 0;
+
 var IsReturn = "false";
 
 function OnTypeCustomerName(param) {
@@ -28,7 +28,8 @@ function OnTypeCustomerName(param) {
             $('#customerAddress').val(ui.item ? ui.item[2] : '');
             $('#PreviousBalance').val(ui.item ? ui.item[3] : '');
             //document.getElementById(clickedTextboxId).focus();
-            update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
             return false;
         }
 
@@ -42,12 +43,7 @@ function OnTypeName(param) {
     //alert(clickedTextboxId);
     //$('#name' + txtSerialNum).mcautocomplete({
 
-    $(param).keyup(function (e) {
 
-        clickedTextboxId = $(document.activeElement).attr("id");
-        clickedIdNum = clickedTextboxId.substring(4);
-
-    });
 
 
     $(param).mcautocomplete({
@@ -56,7 +52,8 @@ function OnTypeName(param) {
         source: products,
         select: function (event, ui) {
             this.value = (ui.item ? ui.item[1] : '');
-            productName = this.value;
+
+            clickedIdNum = this.id.substring(4);
             //if ($('#isPack' + clickedIdNum).val() == "true") {//false=piece true=PerPack
             $('#perPack' + clickedIdNum).val(ui.item ? ui.item[4] : '');
             //}
@@ -65,7 +62,8 @@ function OnTypeName(param) {
             $('#quantity' + clickedIdNum).val(ui.item ? 1 : '');
             $('#idn' + clickedIdNum).val(ui.item ? ui.item[0] : '');
             //document.getElementById(clickedTextboxId).focus();
-            update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
             return false;
         }
     });
@@ -179,7 +177,7 @@ $(document).ready(function () {
     //$('td[id^="' + value +'"]')         "[id^='quantity']"
 
 
-    TriggerFooterEvents();
+
 
     //$("[id^='quantity']").keydown(function (e) {
     //    // Allow: backspace, delete, tab, escape, enter and .(45) and -(46)
@@ -359,7 +357,8 @@ $(document).ready(function () {
         $("#customerAddress").val(contents);
 
         $("#PreviousBalance").val(0.00);
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
         //alert(contents);
     });
 
@@ -392,10 +391,12 @@ function TriggerBodyEvents() {
     OnTypeName('#name' + txtSerialNum);
 
     $('#quantity' + txtSerialNum).keyup(function () {
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
     });
     $('#salePrice' + txtSerialNum).keyup(function () {
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
     });
     //$('#delete' + txtSerialNum).keyup(function () {
     //    update_itemTotal();
@@ -414,7 +415,8 @@ function TriggerBodyEvents() {
         //alert(txtSerialNum);
         $(this).parents("tr").remove();
         $("#addNewRow").removeAttr("disabled");
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
     });
     //
     //$('#PreviousBalance').keyup(function () {
@@ -441,18 +443,21 @@ function TriggerBodyEvents() {
     $('#saleType' + txtSerialNum).change(function () {
         //var end = this.value;
         //var firstDropVal = $('#saleType').val();
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
     });
     $('#isPack' + txtSerialNum).change(function () {
         //if ($('#isPack' + txtSerialNum).val() == "false") {//false=piece true=PerPack
         //    $('#perPack' + txtSerialNum).val(0);
         //}
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
     });
     $('#perPack' + txtSerialNum).keyup(function () {
         //var end = this.value;
         //var firstDropVal = $('#saleType').val();
-        update_itemTotal();
+
+            if (window.update_itemTotal) update_itemTotal();
     });
     //packing0
 
@@ -460,22 +465,6 @@ function TriggerBodyEvents() {
 }
 
 
-function TriggerFooterEvents() {
-    $("#discount,#PreviousBalance").keyup(function () {
-        //alert("afasf");
-        update_itemTotal();
-    });
-
-    $("#paid").keyup(function () {
-        //alert(_total);
-        var paid = $('#paid').val();
-        var balance = _total - paid;
-        $('#balance').val(balance.toFixed(2));
-        $("#CreateSO").html("Pay " + paid);
-        //
-    });
-
-}
 function ConfigDialogueCreateCustomer() {
     //alert("create customer configured");
     $("#dialog-CreateCustomer").dialog({
@@ -505,253 +494,3 @@ $('td:first-child').each(function () {
     console.log($(this).text());
 });
 
-function checkAvaiableStock() {
-    //alert('abc');
-    var EnteredQty1 = 0;
-    var EnteredProductId1 = 0;
-    var tblProductStock1 = 0;
-    var tblProductId1 = 0;
-    var tblProductName1 = "";
-    var saleType1 = false;
-    var idx1 = 0;
-    var isFalse = true;
-    $('#selectedProducts tbody tr').each(function () {
-
-        //alert(clickedIdNum + ',' + idx1);
-        if (clickedIdNum != idx1) {
-            idx1 += 1;
-            return true;
-        }
-        EnteredQty1 = $(this).closest("tr").find("[id^='quantity']").val();
-        EnteredProductId1 = $(this).closest("tr").find("[id^='idn']").val().trim();
-        saleType1 = $(this).closest("tr").find("[id^='saleType']").val().trim();
-
-        for (var i = 0, l = products.length; i < l; i++) {
-            tblProductId1 = products[i][0];
-            if (typeof tblProductId1 != 'undefined') {
-                if (EnteredProductId1 == tblProductId1.trim()) {
-                    tblProductStock1 = products[i][3];
-                    tblProductName1 = products[i][1];
-
-                }
-            }
-
-        }
-
-        if (Number(EnteredQty1) > Number(tblProductStock1) && saleType1 == "false") {
-            alert("Item '" + tblProductName1 + "' available stock is only " + tblProductStock1);
-            isFalse = false;
-            return false;
-        }
-    });
-
-}
-function update_itemTotal() {
-
-    checkAvaiableStock();
-
-    var ItemsTotal = 0;
-    var ReturnsTotal = 0;
-    var orderQty = 0;
-    var orderQtyPiece = 0;
-    var returnQty = 0;
-    var returnQtyPiece = 0;
-    var SN = 0;
-
-    $("#OrderTotal").val('Order Total(' + parseInt(orderQty) + ')');
-    $("#ReturnTotal").val('Return Total(' + parseInt(returnQty) + ')');
-    $('#selectedProducts > tbody  > tr').each(function () {
-
-        //$(this).find("[id^='isPack']").prop('disabled', true);
-        //$(this).find("[id^='isPack']").prop('selectedIndex', 1);
-
-        if (IsReturn == 'true') {//if (IsReturn == 'True') { c# model uses 'T'rue and java script user 't'rue
-            //$('#name').prop('selectedIndex', 0);
-
-            $(this).find("[id^='saleType']").prop('selectedIndex', 1);
-
-
-        }
-        else {
-
-            $(this).find("[id^='saleType']").prop('selectedIndex', 0);
-
-        }
-
-
-
-        SN += 1;
-        $(this).find("[id^='SNo']").text(SN);
-
-        var qty = 0;
-        var price = 0;
-
-
-
-        //alert($(this).find("[id^='saleType']").val());
-        if ($(this).find("[id^='saleType']").val() == "false") {//sale order
-            qty = $(this).find("[id^='quantity']").val();
-            if (!(qty)) { qty = 0; }
-            price = $(this).find("[id^='salePrice']").val();
-
-            var itemAmount = (qty * price);
-
-            if ($(this).find("[id^='isPack']").val() == "true") {//false=item true=PerPack
-                itemAmount = itemAmount * $(this).find("[id^='perPack']").val();
-                orderQty += parseInt(qty);
-
-                //$(this).find("[id^='perPack']").val($(this).find("[id^='perPackHidden']").val());
-                //$(this).find("[id^='perPackHidden']").remove();
-            }
-            else {
-                orderQtyPiece += parseInt(qty);
-                //$("[id^='perPack']").hide();
-                //$("[id^='perPack']").after('<input type="hidden" id="perPackHidden' + txtSerialNum + '"  value="' + $("#perPack").val() + '" />').val("").attr("disabled", true);
-            }
-
-            ItemsTotal += itemAmount;
-            $(this).find("[id^='itemTotal']").val(itemAmount.toFixed(2));
-        } else {
-            //alert($('#saleType').val());
-            qty = $(this).find("[id^='quantity']").val();
-            if (!(qty)) { qty = 0; }
-            price = $(this).find("[id^='salePrice']").val();
-
-            var ItemAmount = (qty * price);
-
-            if ($(this).find("[id^='isPack']").val() == "true") {//false=item true=PerPack
-                ItemAmount = ItemAmount * $(this).find("[id^='perPack']").val();
-                returnQty += parseInt(qty);
-                //alert(ItemAmount);
-            } else {
-                returnQtyPiece += parseInt(qty);
-            }
-
-
-            ReturnsTotal += ItemAmount;
-            $(this).find("[id^='itemTotal']").val(ItemAmount.toFixed(2));
-
-
-        }
-
-        $("#OrderTotal").val('Order Total(' + parseInt(orderQty) + ' pack, ' + parseInt(orderQtyPiece) + ' piece)');
-        $("#ReturnTotal").val('Return Total(' + parseInt(returnQty) + ' pack, ' + parseInt(returnQtyPiece) + ' piece)');
-    });
-
-    //$('#OpenNewCustForm').click(function () {
-    //    $("#dialog-CreateCustomer").dialog("open");
-    //});
-
-    //$('[id^="quantity"]').change(function () {
-    //    alert("");
-    //});
-
-    //jQuery('[id^="quantity"]').on('change input propertychange paste', function () {
-    //    alert("c");
-    //});
-
-    /////////////////////////////////
-    ////$('[id^="quantity"]').blur(function () {
-    ////var inputObj = this;
-    //var EnteredQty = 0;
-    //var EnteredProductId = 0;
-    //var tblProductStock = 0;
-    //var tblProductId = 0;
-    //var saleType = false;
-    //EnteredQty = this.value.trim();
-    ////alert(this.value.trim());
-    //EnteredProductId = $(this).closest("tr").find("[id^='idn']").val().trim();
-    //saleType = $(this).closest("tr").find("[id^='saleType']").val().trim();
-
-
-    ////$('#productsTable tr').each(function () {
-    ////    tblProductId = $(this).find(".ProductId").html();
-
-    ////    if (typeof tblProductId != 'undefined') {
-    ////        if (EnteredProductId == tblProductId.trim()) {
-    ////            //alert('abc');
-    ////            tblProductStock = $(this).find(".stock").html().trim();
-    ////            //alert(tblProductStock.trim());
-    ////            //if (EnteredQty.trim() > tblProductStock.trim()) {
-    ////            //    alert("available stock is " + tblProductStock);
-    ////            //    return false; 
-    ////            //}
-    ////            //return false;
-    ////        }
-    ////    }
-    ////});
-    //for (var i = 0, l = products.length; i < l; i++) {
-    //    tblProductId = products[i][0];
-    //    if (typeof tblProductId != 'undefined') {
-    //        if (EnteredProductId == tblProductId.trim()) {
-    //            tblProductStock = products[i][3];
-    //        }
-    //    }
-
-    //}
-    ////alert(EnteredQty.trim());
-    ////alert(tblProductStock.trim());
-    //if (Number(EnteredQty) > Number(tblProductStock) && saleType == "false") {
-
-    //    alert("available stock is " + tblProductStock);
-    //    $(this).closest("tr").find("[id^='quantity']").val(EnteredQty.trim());
-    //    //return false;
-
-    //}
-
-    ////$('#productsTable .ProductIdd').each(function () {
-    ////    alert($(this).html());
-    ////});
-
-    ////});
-    /////////////////////////////////////
-
-
-
-
-    //$('[id^="saleType"]').change(function () {
-    //    //var end = this.value;
-    //    //var firstDropVal = $('#saleType').val();
-    //    update_itemTotal();
-    //});
-
-    //$('[id^="quantity"]').change(function () {
-    //    //var end = this.value;
-    //    //var firstDropVal = $('#saleType').val();
-
-    //    update_itemTotal();
-    //});
-
-
-    //jQuery('[id^="quantity"]').on('input propertychange paste', function () {
-    //    alert("qunatity was entered");
-    //});
-
-    //if (ItemsTotal > 0 || ReturnsTotal > 0) {
-    //    $('#dvCalculations').show();
-    //} else {
-    //    $('#dvCalculations').hide();
-    //}
-
-    $('#ItemsTotal').val(ItemsTotal.toFixed(2));//for input element
-    $('#ReturnItemsTotal').val(ReturnsTotal.toFixed(2));//for input element
-
-    var discount = $('#discount').val();
-    var prevBal = parseFloat($("#PreviousBalance").val());
-    var subtotal = ItemsTotal - discount - ReturnsTotal;
-    var total = ItemsTotal - discount - ReturnsTotal + prevBal;
-    //total += $("#PreviousBalance").val();
-    //alert(subtotal);
-    $('#subtotal').val(subtotal.toFixed(2));
-    $('#total').val(total.toFixed(2));
-    $('#paid').val(total.toFixed(2));
-    _total = total;
-    //alert(ItemsTotal + ", " + discount + ", " + ReturnsTotal + ", " + prevBal);
-    var paid = $('#paid').val();
-    var balance = _total - paid;
-    $('#balance').val(balance.toFixed(2));
-    $("#CreateSO").html("Pay " + paid);
-    //$('#ItemsTotal > tbody > tr > td').val(ItemsTotal);
-    //just update the total to sum
-    //$('.total').text(ItemsTotal);
-}

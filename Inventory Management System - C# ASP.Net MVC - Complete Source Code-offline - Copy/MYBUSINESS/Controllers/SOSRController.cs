@@ -560,7 +560,7 @@ namespace MYBUSINESS.Controllers
             saleOrderViewModel.Customers = db.Customers;
             saleOrderViewModel.Products = db.Products.Where(x => x.Saleable == true);
             //bool IsReturn1 = true;
-            ViewBag.IsReturn = IsReturn;
+            ViewBag.IsReturn = IsReturn ?? "false";
             //string isReturn1 = "true";
             //ViewBag.isReturn = isReturn1;
             return View(saleOrderViewModel);
@@ -576,8 +576,11 @@ namespace MYBUSINESS.Controllers
 
             string SOId = string.Empty;
             //SO sO = new SO();
-            if (ModelState.IsValid)
+            if (!ModelState.IsValid) return new HttpStatusCodeResult(400, "Invalid order fields.");
+            using (var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable))
             {
+                var error = OrderRules.Sale(db, sO, sOD);
+                if (error != null) return new HttpStatusCodeResult(400, error);
 
 
                 Customer cust = db.Customers.FirstOrDefault(x => x.Id == sO.CustomerId);
@@ -723,6 +726,7 @@ namespace MYBUSINESS.Controllers
                 //////////////////////
 
                 db.SaveChanges();
+                transaction.Commit();
 
 
                 //SqlParameter param1 = new SqlParameter("@SaleOrderID", sO.Id);
@@ -991,6 +995,7 @@ namespace MYBUSINESS.Controllers
             saleOrderViewModel.Products = db.Products;
             saleOrderViewModel.Customers = db.Customers;
             saleOrderViewModel.SaleOrderDetail = sod;
+            if (update) sO.PrevBalance = OrderRules.OpeningForEdit(sO);
             sO.Id = Encryption.Encrypt(sO.Id, "BZNS");
             saleOrderViewModel.SaleOrder = sO;
             int orderQty = 0;
@@ -1046,10 +1051,14 @@ namespace MYBUSINESS.Controllers
         {
             SO newSO = saleOrderViewModel1.SaleOrder;
             List<SOD> newSODs = saleOrderViewModel1.SaleOrderDetail;
-            if (ModelState.IsValid)
+            if (!ModelState.IsValid) return new HttpStatusCodeResult(400, "Invalid order fields.");
+            using (var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable))
             {
                 newSO.Id = Encryption.Decrypt(saleOrderViewModel1.SaleOrder.Id, "BZNS");//
                 SO sO = db.SOes.Where(x => x.Id == newSO.Id).FirstOrDefault();
+                if (sO == null) return HttpNotFound();
+                var error = OrderRules.Sale(db, newSO, newSODs, sO);
+                if (error != null) return new HttpStatusCodeResult(400, error);
                 sO.Date = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Pakistan Standard Time"));//
                 //sO.SaleReturn = false;//
                 sO.BillAmount = newSO.BillAmount;//
@@ -1227,6 +1236,7 @@ namespace MYBUSINESS.Controllers
 
                 }
                 db.SaveChanges();
+                transaction.Commit();
 
                 return RedirectToAction("Index");
             }
