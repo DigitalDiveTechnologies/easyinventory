@@ -1,0 +1,10 @@
+<script>
+    (function () {
+        var theme = "light";
+        try {
+            if (window.localStorage.getItem("digitalDive.inventory.theme") === "dark") theme = "dark";
+        } catch (ignored) { /* Private browsing may disable local storage. */ }
+        document.documentElement.setAttribute("data-theme", theme);
+    }());
+</script>
+<link rel="stylesheet" href="@Url.Content("~/Content/custom/theme.css")" />

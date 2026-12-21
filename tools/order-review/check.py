@@ -258,6 +258,14 @@ with sync_playwright() as api:
     page.set_viewport_size({'width':390,'height':850})
     visit('/Dashboard?days=30')
     page.get_by_text('View exact chart values', exact=True).click()
+    page.locator('#inventory-theme').select_option('dark')
+    assert page.locator('html').get_attribute('data-theme') == 'dark'
+    assert page.locator('.dd-work').evaluate('e=>getComputedStyle(e).getPropertyValue("--dd-bg").trim()') == '#111d1c'
+    page.reload(wait_until='domcontentloaded')
+    assert page.locator('#inventory-theme').input_value() == 'dark'
+    shot('dashboard-v2-mobile-dark')
+    page.locator('#inventory-theme').select_option('light')
+    assert page.locator('.dd-work').evaluate('e=>getComputedStyle(e).getPropertyValue("--dd-bg").trim()') == '#f3f6f5'
     shot('dashboard-v2-mobile')
     widths = page.locator('.dd-work').evaluate("""el => {
         const box = el.getBoundingClientRect(), list = [...el.querySelectorAll('*')];

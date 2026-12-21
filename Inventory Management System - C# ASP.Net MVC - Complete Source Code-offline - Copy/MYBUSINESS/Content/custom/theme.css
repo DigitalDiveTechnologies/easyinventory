@@ -1,0 +1,159 @@
+/* Applied only to the Inventory document. The server and account never see this setting. */
+@media screen {
+    .inventory-theme-bar {
+        display: flex;
+        justify-content: flex-end;
+        margin: 0 0 12px;
+        clear: both;
+    }
+    .inventory-theme-bar label {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        padding: 3px 4px 3px 14px;
+        background: #fff;
+        color: #263e5b;
+        border: 1px solid #8799af;
+        border-radius: 10px;
+        font: 600 14px/1.4 system-ui, sans-serif;
+    }
+    .inventory-theme-bar label select {
+        margin: 0;
+        width: auto;
+        padding: 5px 8px;
+        font: inherit;
+        min-height: 36px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: #e5effe;
+        color: #153f78;
+        cursor: pointer;
+    }
+    .inventory-theme-bar label select:focus-visible {
+        outline: 3px solid #124eab;
+        outline-offset: 1px;
+    }
+    .login-page .inventory-theme-bar { padding-inline: 5vw; }
+    .login-page .login-box { margin-top: 20px; }
+    .owner-page .inventory-theme-bar { margin-bottom: 16px; }
+    .owner-page .grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+    .owner-page .controls > * { max-width: 100%; }
+    .owner-page .tablebox { overflow-wrap: anywhere; }
+    .owner-page .tablebox select { max-width: 100%; }
+    html[data-theme="dark"] {
+        color-scheme: dark;
+        --night: #0c1524;
+        --panel: #162338;
+        --raised: #213651;
+        --line: #425976;
+        --text: #eff5ff;
+        --subtle: #bfcee3;
+        --link: #96caff;
+        --edge: #839dbd;
+        background: var(--night);
+        color: var(--text);
+    }
+    html[data-theme="dark"] body {
+        --inventory-bg: var(--night);
+        --inventory-ink: var(--text);
+        --inventory-muted: var(--subtle);
+        --inventory-border: var(--line);
+        --inventory-brand: #205cb4;
+        --inventory-nav: #101f35;
+        color: var(--text);
+        background: var(--night);
+    }
+    html[data-theme="dark"] body.login-page {
+        background: linear-gradient(155deg,#122640,#183b68 40%,var(--night) 40%);
+    }
+    html[data-theme="dark"] .inventory-ui .main-header .navbar { background: #163960; }
+    html[data-theme="dark"] body :is(.box,.info-box,.main-footer,.inventory-theme-bar label,
+        .login-box-body,.content .table-wrapper,.inventory-summary-filters,dl.dl-horizontal,
+        .form-horizontal:not(.form-inline),.modal-content,.card,.tablebox,.dropdown-menu,
+        .ui-widget-content,.ui-datepicker,.popover,.panel,.well,.btn-default),
+    html[data-theme="dark"] .owner-page main:has(#username),
+    html[data-theme="dark"] .invoice-page {
+        color: var(--text) !important;
+        background: var(--panel) !important;
+        border-color: var(--line) !important;
+    }
+    html[data-theme="dark"] body :is(.inventory-summary-heading,.info-box-icon,.inventory-empty,
+        .content .box-header,.content .box-footer,.table thead th,.table tfoot td,
+        .inventory-theme-bar select,.input-group-addon,.ui-datepicker-header,.status,.dataTables_empty,
+        .dropdown-menu li a:hover,.ui-menu-item .ui-state-active,.btn-default:hover),
+    html[data-theme="dark"] .inventory-ui #grandTotal,
+    html[data-theme="dark"] .invoice-page th {
+        color: var(--text) !important;
+        background: var(--raised) !important;
+        border-color: var(--line) !important;
+    }
+    html[data-theme="dark"] body :is(.login-box-msg,.login-form label,.content label,
+        .content dt,.box-title,.content h1,.content h2,.content h3,.inventory-summary-eyebrow,
+        .dataTables_wrapper .dataTables_info,.dataTables_filter,.dataTables_length,
+        .dataTables_paginate,.dropdown-menu li a,.ui-menu-item,.ui-datepicker-title,
+        .tablebox th,.table-wrapper h5,.table-title,.modal-title) { color: var(--text) !important; }
+    html[data-theme="dark"] body :is(.muted,.text-muted,.login-copyright,.help-block),
+    html[data-theme="dark"] .inventory-ui .inventory-scroll::before { color: var(--subtle) !important; }
+    html[data-theme="dark"] body :is(.content,.main-footer,.modal,.ui-datepicker,main) a:not(.btn),
+    html[data-theme="dark"] body .dataTables_wrapper .dataTables_paginate .paginate_button {
+        color: var(--link) !important;
+    }
+    html[data-theme="dark"] body :is(.pagination li a,.pagination li span,
+        .ui-datepicker .ui-state-default,.dataTables_paginate .paginate_button.current) {
+        background: var(--raised) !important;
+        border-color: var(--line) !important;
+    }
+    html[data-theme="dark"] body :is(table,thead,tbody,tfoot,tr,td,th,.modal-header,.modal-footer,hr,fieldset) {
+        border-color: var(--line) !important;
+    }
+    html[data-theme="dark"] body :is(.content,.tablebox,.modal) table,
+    html[data-theme="dark"] body :is(.content,.tablebox,.modal) tbody :is(tr,td) {
+        background: var(--panel) !important;
+        color: var(--text) !important;
+    }
+    html[data-theme="dark"] body .content table:not(#grandTotal) tbody tr:nth-child(even) td {
+        background: #1b2c44 !important;
+    }
+    html[data-theme="dark"] body .content table:not(#grandTotal) tbody tr:is(:hover,:focus-within,.selected) td {
+        background: #274667 !important;
+    }
+    html[data-theme="dark"] body :is(input:not([type=submit],[type=button],[type=checkbox],[type=radio],[type=reset]),
+        textarea,select:not(#inventory-theme),.form-control,.ui-autocomplete) {
+        background: #0e1a2b !important;
+        color: var(--text) !important;
+        border-color: var(--edge) !important;
+    }
+    html[data-theme="dark"] body :is(input,textarea,select):is([readonly],:disabled) {
+        background: #233651 !important;
+        color: #d6e6fa !important;
+        opacity: 1;
+    }
+    html[data-theme="dark"] body ::placeholder { color: #adc1db !important; opacity: 1; }
+    html[data-theme="dark"] body :is(.field-validation-error,.validation-summary-errors,.text-danger,.error) {
+        color: #ffb9c4 !important;
+        background: #481f30 !important;
+    }
+    html[data-theme="dark"] body .input-validation-error { border: 2px solid #ff9aab !important; }
+    html[data-theme="dark"] body :is(.primary,.status.active,output) { background: #16443f !important; color: #bbffea !important; }
+    html[data-theme="dark"] body .notice { background: #513712; color: #ffeabe; }
+    html[data-theme="dark"] body :is(.btn-primary,.btn-info,.print-controls),
+    html[data-theme="dark"] .owner-page button:not([value=Block]) {
+        background: #205cb4 !important;
+        color: white !important;
+        border-color: #80b5ff !important;
+    }
+    html[data-theme="dark"] body :is(.btn-primary,.btn-info,.print-controls):hover { background: #154681 !important; }
+    html[data-theme="dark"] body :is(.btn-danger,button.delete,button[value=Block]) {
+        background: #8c253e !important;
+        color: white !important;
+        border-color: #ffb9c4 !important;
+    }
+    html[data-theme="dark"] body button.delete a { color: white !important; }
+    html[data-theme="dark"] body :focus-visible { outline: 3px solid #ffda7c !important; outline-offset: 2px; }
+}
+@media print {
+    .inventory-theme-bar { display: none !important; }
+    html[data-theme] { color-scheme: light; }
+    html[data-theme] .invoice-page { background: white; color: #111; }
+}

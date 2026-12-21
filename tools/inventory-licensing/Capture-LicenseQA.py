@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 from playwright.sync_api import sync_playwright, Error
+from theme_review import theme_pair, check_reload
 
 def capture(mode, name, password, out):
     with sync_playwright() as p:
@@ -25,6 +26,9 @@ def capture(mode, name, password, out):
             page.screenshot(path=out)
             return
         assert response.status==200, (response.status, page.title(), page.locator('body').inner_text()[:280])
+        if mode in ("owner", "managed"):
+            check_reload(page)
+            theme_pair(page, mode+"-login-full-ui")
         user_field="username" if mode in ("owner","managed") else "Login"
         pass_field="password" if mode in ("owner","managed") else "Password"
         page.locator(f'input[name="{user_field}"]').fill(name)
@@ -100,6 +104,7 @@ def managed_test(browser, page, base, out):
         if p.locator("h1").first.inner_text() != "Managed licenses":
             raise AssertionError(p.title()[:150])
     check(page)
+    theme_pair(page, "managed-owner-full-ui")
     def section(n):
         return page.locator(f"#qa-license-0{n}")
     def submit(n,operation):
