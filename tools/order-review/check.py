@@ -240,4 +240,23 @@ with sync_playwright() as api:
     # Chromium may place the first number directly after the product text.
     assert re.search(r'DEMO Widget\s*5 0 5 0 5\b',content),content
     print('PASS stock print request and Chromium PDF')
+    page.emulate_media(media='screen')
+    for days in (7, 30):
+        visit('/Dashboard?days='+str(days))
+        assert page.get_by_role('heading', name='Operations dashboard').is_visible()
+        assert page.get_by_role('heading', name='Sales vs purchases').is_visible()
+        assert page.locator(".dd-chooser [aria-current='true']").inner_text() == str(days)+' days'
+        assert page.locator('svg polyline.dd-series').count() == 2
+        page.get_by_text('View exact chart values', exact=True).click()
+        tr=page.locator('details tbody tr')
+        assert tr.count() == days
+        def amount_for(key):
+            return float(page.locator('.dd-metrics article').filter(has_text=key).locator('strong').inner_text().replace(',',''))
+        assert amount_for('Sales in period') == sum(float(r[1].replace(',','')) for r in [row.locator('td,th').all_inner_texts() for row in tr.all()])
+        assert amount_for('Purchases in period') == sum(float(r[2].replace(',','')) for r in [row.locator('td,th').all_inner_texts() for row in tr.all()])
+    shot('dashboard-v2-desktop')
+    page.set_viewport_size({'width':390,'height':850})
+    assert page.locator('.dd-work').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+    shot('dashboard-v2-mobile')
+    print('PASS Dashboard v2 periods, chart values and 390px containment')
     browser.close()
