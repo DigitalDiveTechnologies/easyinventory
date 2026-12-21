@@ -31,7 +31,7 @@ jobs:
       - name: Check disposable site
         shell: powershell
         run: |
-          python -m pip install playwright==1.51.0 pyodbc==5.2.0
+          python -m pip install playwright==1.51.0 pyodbc==5.2.0 pypdf==5.4.0
           ./tools/order-review/site.ps1
       - uses: actions/upload-artifact@v4
         if: always()

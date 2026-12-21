@@ -37,7 +37,7 @@
                                     @{
 
                                         int OpeningStock = 0;
-                                        int ClosingStock = 0;
+
                                         int PurchasedStock = 0;
                                         int TotalStock = 0;
                                         int SoldStock = 0;
@@ -46,18 +46,16 @@
                                         foreach (var product in Model.Products)
                                         {
 
-                                            if (product.SODs.Count > 0)
-                                            {
-                                                OpeningStock = (int)(product.SODs.First().OpeningStock);
-                                                ClosingStock = (int)(product.SODs.Last().OpeningStock);
-
-                                            }
-                                            if (product.PODs.Count > 0)
-                                            {
-                                                OpeningStock = (int)(product.PODs.First().OpeningStock);
-                                                ClosingStock = (int)(product.PODs.Last().OpeningStock);
-
-                                            }
+                                            // Sales and purchases share one stock ledger. Compare the first
+                                            // movement in each stream, after the report date filter.
+                                            var firstSale = product.SODs.OrderBy(x => x.SO.Date)
+                                                .ThenBy(x => x.SO.SOSerial).ThenBy(x => x.Auto).FirstOrDefault();
+                                            var firstPurchase = product.PODs.OrderBy(x => x.PO.Date)
+                                                .ThenBy(x => x.PO.POSerial).ThenBy(x => x.Auto).FirstOrDefault();
+                                            var startsWithSale = firstSale != null &&
+                                                (firstPurchase == null || firstSale.SO.Date <= firstPurchase.PO.Date);
+                                            OpeningStock = (int)((startsWithSale ? firstSale.OpeningStock :
+                                                firstPurchase.OpeningStock) ?? 0m);
 
 
                                             PurchasedStock = 0;

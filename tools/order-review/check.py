@@ -183,12 +183,23 @@ with sync_playwright() as api:
     assert query('SELECT count(*) FROM POD')==[(3,)]
 
     visit('/StockTransections/Summary')
+    def reconcile_report():
+        row = page.locator('#PWS tbody tr').filter(has_text='DEMO Widget').first
+        values = [int(cell.strip()) for cell in row.locator('td').all_inner_texts()[2:]]
+        stock = query('SELECT Stock FROM Product WHERE Id=1')[0][0]
+        assert values == [5,0,5,0,stock], values
+        print('PASS stock report opening, purchased, total, sold and remaining',values)
+    reconcile_report()
     page.evaluate('window.print = () => { window.requestedPrint = true }')
     page.click('#printMe')
     assert page.evaluate('window.requestedPrint')
     page.emulate_media(media='print')
     assert not page.locator('#printMe').is_visible()
     assert 'DEMO Widget' in page.locator('body').inner_text()
-    page.pdf(path='qa-screenshots/stock.pdf',format='A4' )
+    reconcile_report()
+    page.pdf(path='qa-screenshots/stock.pdf',format='A4')
+    from pypdf import PdfReader
+    content=' '.join(PdfReader('qa-screenshots/stock.pdf').pages[0].extract_text().split())
+    assert 'DEMO Widget 5 0 5 0 5' in content,content
     print('PASS stock print request and Chromium PDF')
     browser.close()
