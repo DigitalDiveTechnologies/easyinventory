@@ -69,6 +69,7 @@ namespace MYBUSINESS.Controllers
             prod.PurchasePrice = 0;
             prod.SalePrice = 0;
             prod.Stock = 0;
+            prod.PerPack = 1;
 
             prod.Saleable = true;
             return View(prod);
@@ -86,12 +87,13 @@ namespace MYBUSINESS.Controllers
                 product.Stock = 0;
             }
 
-            if (product.PerPack == null || product.PerPack == 0)
-            {
-                product.PerPack = 1;
-            }
-
-            product.Stock = product.Stock * product.PerPack;
+            if (product.PurchasePrice < 0 || decimal.Round(product.PurchasePrice, 2) != product.PurchasePrice)
+                ModelState.AddModelError("PurchasePrice", "Use a nonnegative price with at most two decimal places.");
+            if (product.SalePrice < 0 || decimal.Round(product.SalePrice, 2) != product.SalePrice)
+                ModelState.AddModelError("SalePrice", "Use a nonnegative price with at most two decimal places.");
+            if (!(product.PerPack >= 1))
+                ModelState.AddModelError("PerPack", "Per Pack must be at least one.");
+            if (ModelState.IsValid) product.Stock *= product.PerPack;
 
             if (ModelState.IsValid)
             {
@@ -135,12 +137,13 @@ namespace MYBUSINESS.Controllers
                 product.Stock = 0;
             }
 
-            if (product.PerPack == null || product.PerPack == 0)
-            {
-                product.PerPack = 1;
-            }
-
-            product.Stock = product.Stock * product.PerPack;
+            if (product.PurchasePrice < 0 || decimal.Round(product.PurchasePrice, 2) != product.PurchasePrice)
+                ModelState.AddModelError("PurchasePrice", "Use a nonnegative price with at most two decimal places.");
+            if (product.SalePrice < 0 || decimal.Round(product.SalePrice, 2) != product.SalePrice)
+                ModelState.AddModelError("SalePrice", "Use a nonnegative price with at most two decimal places.");
+            if (!(product.PerPack >= 1))
+                ModelState.AddModelError("PerPack", "Per Pack must be at least one.");
+            if (ModelState.IsValid) product.Stock *= product.PerPack;
 
 
             if (ModelState.IsValid)

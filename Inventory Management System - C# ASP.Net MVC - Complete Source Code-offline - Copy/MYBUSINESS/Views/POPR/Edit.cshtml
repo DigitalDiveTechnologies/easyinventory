@@ -376,11 +376,11 @@
                 piece = (int)(d.Stock % d.PerPack);
                 if (piece == 0)
                 {
-                    @:products.push(["@d.Id", "@d.Name", "@d.PurchasePrice", "@carton", "@d.PerPack"]);
+                    @:products.push(["@d.Id", "@d.Name", "@d.PurchasePrice", "@carton", "@d.PerPack", "@d.Stock", "@d.SupplierId"]);
                 }
                 else
                 {
-                    @:products.push(["@d.Id", "@d.Name", "@d.PurchasePrice", "@carton,@piece","@d.PerPack"]);
+                    @:products.push(["@d.Id", "@d.Name", "@d.PurchasePrice", "@carton,@piece","@d.PerPack", "@d.Stock", "@d.SupplierId"]);
                 }
             }
          }
@@ -489,3 +489,6 @@
 @*@section Scripts {
         @Scripts.Render("~/bundles/jqueryval")
     }*@
+
+<script>window.returnLimits = @Html.Raw(Json.Encode(ViewBag.ReturnLimits)) || {};</script>
+<script src="~/Content/custom/orderRules.js"></script>

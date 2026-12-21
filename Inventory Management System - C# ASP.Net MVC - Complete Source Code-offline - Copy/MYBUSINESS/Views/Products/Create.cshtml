@@ -66,7 +66,7 @@
                                 <div class="form-group">
                                     @Html.LabelFor(model => model.PurchasePrice, htmlAttributes: new { @class = "control-label" })
 
-                                    @Html.EditorFor(model => model.PurchasePrice, new { htmlAttributes = new { @class = "form-control" } })
+                                    @Html.TextBoxFor(model => model.PurchasePrice, new { @class = "form-control", type = "number", min = "0", step = "0.01", required = "required" })
                                     @Html.ValidationMessageFor(model => model.PurchasePrice, "", new { @class = "text-danger" })
 
                                 </div>
@@ -74,7 +74,7 @@
                                 <div class="form-group">
                                     @Html.LabelFor(model => model.SalePrice, htmlAttributes: new { @class = "control-label" })
 
-                                    @Html.EditorFor(model => model.SalePrice, new { htmlAttributes = new { @class = "form-control" } })
+                                    @Html.TextBoxFor(model => model.SalePrice, new { @class = "form-control", type = "number", min = "0", step = "0.01", required = "required" })
                                     @Html.ValidationMessageFor(model => model.SalePrice, "", new { @class = "text-danger" })
 
                                 </div>
@@ -88,7 +88,7 @@
                                 <div class="form-group">
                                     @Html.LabelFor(model => model.PerPack, htmlAttributes: new { @class = "control-label" }) (At least 1)
 
-                                    @Html.EditorFor(model => model.PerPack, new { htmlAttributes = new { @class = "form-control", @id = "perPack", @value=1 } })
+                                    @Html.TextBoxFor(model => model.PerPack, new { @class = "form-control", type = "number", min = "1", step = "1", required = "required", id = "perPack" })
                                     @Html.ValidationMessageFor(model => model.PerPack, "", new { @class = "text-danger" })
 
                                 </div>

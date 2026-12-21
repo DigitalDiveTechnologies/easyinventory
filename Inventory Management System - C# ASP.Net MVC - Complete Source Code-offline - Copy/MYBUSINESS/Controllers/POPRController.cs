@@ -284,7 +284,8 @@ namespace MYBUSINESS.Controllers
             PurchaseOrderViewModel purchaseOrderViewModel = new PurchaseOrderViewModel();
             purchaseOrderViewModel.Suppliers = db.Suppliers;
             purchaseOrderViewModel.Products = db.Products.Where(x => x.Saleable == true);
-            ViewBag.IsReturn = IsReturn;
+            ViewBag.IsReturn = IsReturn ?? "false";
+            if (ViewBag.IsReturn == "true") ViewBag.ReturnLimits = OrderRules.ReturnLimits(db, null);
             return View(purchaseOrderViewModel);
         }
 
@@ -295,8 +296,11 @@ namespace MYBUSINESS.Controllers
 
         {
             //PO pO = new PO();
-            if (ModelState.IsValid)
+            if (!ModelState.IsValid) return new HttpStatusCodeResult(400, "Invalid order fields.");
+            using (var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable))
             {
+                var error = OrderRules.Purchase(db, pO, pOD);
+                if (error != null) return new HttpStatusCodeResult(400, error);
                 Supplier supp = db.Suppliers.FirstOrDefault(x => x.Id == pO.SupplierId);
                 if (supp == null)
                 {//its means new customer
@@ -408,6 +412,7 @@ namespace MYBUSINESS.Controllers
                     db.PODs.AddRange(pOD);
                 }
                 db.SaveChanges();
+                transaction.Commit();
 
 
                 //SqlParameter param1 = new SqlParameter("@PurchaseOrderID", pO.Id);
@@ -439,16 +444,6 @@ namespace MYBUSINESS.Controllers
                 return RedirectToAction("PrintSO3", new { id = POId });
                 //return RedirectToAction("Index");
             }
-
-            //ViewBag.SupplierId = new SelectList(db.Suppliers, "Id", "Name", pO.SupplierId);
-            //return View(pO);
-            PurchaseOrderViewModel purchaseOrderViewModel = new PurchaseOrderViewModel();
-            purchaseOrderViewModel.Suppliers = db.Suppliers;
-            purchaseOrderViewModel.Products = db.Products;
-
-            return View(purchaseOrderViewModel);
-            //return View();
-
         }
         //public void PrintSO(string POId)
         //{
@@ -598,10 +593,14 @@ namespace MYBUSINESS.Controllers
         {
             PO newPO = purchaseOrderViewModel1.PurchaseOrder;
             List<POD> newPODs = purchaseOrderViewModel1.PurchaseOrderDetail;
-            if (ModelState.IsValid)
+            if (!ModelState.IsValid) return new HttpStatusCodeResult(400, "Invalid order fields.");
+            using (var transaction = db.Database.BeginTransaction(IsolationLevel.Serializable))
             {
                 newPO.Id = Encryption.Decrypt(purchaseOrderViewModel1.PurchaseOrder.Id, "BZNS");//
                 PO PO = db.POes.Where(x => x.Id == newPO.Id).FirstOrDefault();
+                if (PO == null) return HttpNotFound();
+                var error = OrderRules.Purchase(db, newPO, newPODs, PO);
+                if (error != null) return new HttpStatusCodeResult(400, error);
                 PO.Date = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById("Pakistan Standard Time"));//
                 //PO.PurchaseReturn = false;//
                 PO.BillAmount = newPO.BillAmount;//
@@ -774,17 +773,10 @@ namespace MYBUSINESS.Controllers
 
                 }
                 db.SaveChanges();
+                transaction.Commit();
 
                 return RedirectToAction("Index");
             }
-
-            //ViewBag.SupplierId = new SelectList(db.Suppliers, "Id", "Name", PO.SupplierId);
-            //return View(PO);
-            PurchaseOrderViewModel purchaseOrderViewModel = new PurchaseOrderViewModel();
-
-            purchaseOrderViewModel.Products = db.Products;
-            return View(purchaseOrderViewModel);
-            //return View();
         }
         private string Decode(string id)
         {
@@ -927,6 +919,7 @@ namespace MYBUSINESS.Controllers
             ViewBag.Total = subTotal + (decimal)pO.PrevBalance;
             ViewBag.IsUpdate = update;
             ViewBag.IsReturn = pO.PurchaseReturn.ToString().ToLower();
+            if (pO.PurchaseReturn == true) ViewBag.ReturnLimits = OrderRules.ReturnLimits(db, pO.Id);
             return View(purchaseOrderViewModel);
         }
 

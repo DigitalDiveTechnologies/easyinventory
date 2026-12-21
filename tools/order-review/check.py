@@ -71,4 +71,12 @@ with sync_playwright() as api:
     fill('discount',1.25)
     report('price')
     assert snapshot()==before
-    browser.close()
+    order(True,qty=2)
+    fill('discount',5)
+    fill('paid',10)
+    print('Ready',submit.is_enabled(),page.locator('#order-message').inner_text())
+    with page.expect_navigation(timeout=30000) as response:
+        submit.press('Enter')
+    print('Posted',response.value.status,page.title())
+    assert response.value.ok
+    print('Sale PASS',query('SELECT Stock FROM Product'))
