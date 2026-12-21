@@ -69,11 +69,34 @@ namespace MYBUSINESS.Controllers
             try
             {
                 if (ManagedInventory.Enabled)
+                {
+                    ViewBag.Packages = PackageRevision.Names.ToDictionary(n => n, n => PackageRevision.History(n));
                     return View("Managed", ManagedInventory.DirectoryMap().Values.Distinct()
                         .OrderBy(id => id).ToDictionary(id => id, id => ManagedInventory.History(id)));
+                }
                 var registry = SubscriptionRegistry.Load(Server.MapPath("~/App_Data/InventorySubscriptions"),
                     config.RegistryPublicKey, DateTimeOffset.UtcNow);
                 return View(registry);
+            }
+            catch (IOException) { return Unavailable(); }
+            catch (UnauthorizedAccessException) { return Unavailable(); }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult SavePackage()
+        {
+            NoStore();
+            var config = Configuration();
+            if (!ManagedInventory.Enabled || config == null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+            int revision;
+            if (!Int32.TryParse(Request.Form["revision"], out revision)) return new HttpStatusCodeResult(400);
+            try
+            {
+                TempData["Result"] = PackageRevision.Save(Request.Form["package"], revision,
+                    Request.Form.GetValues("grant"), config.Username);
+                return RedirectToAction("Index");
             }
             catch (IOException) { return Unavailable(); }
             catch (UnauthorizedAccessException) { return Unavailable(); }
@@ -96,7 +119,7 @@ namespace MYBUSINESS.Controllers
             {
                 TempData["Result"] = ManagedInventory.Apply(Request.Form["customer"], revision,
                     Request.Form["operation"], Request.Form.GetValues("grant"), duration,
-                    Request.Form["unit"], config.Username);
+                    Request.Form["unit"], config.Username, Request.Form["snapshot"]);
                 return RedirectToAction("Index");
             }
             catch (IOException) { return Unavailable(); }

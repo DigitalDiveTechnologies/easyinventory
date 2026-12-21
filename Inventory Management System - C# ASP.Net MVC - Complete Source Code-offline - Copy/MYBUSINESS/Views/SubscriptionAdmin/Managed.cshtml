@@ -3,8 +3,25 @@
 @model System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<MYBUSINESS.CustomClasses.Policy>>
 @{
     Layout = null;
+    var packages = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<PackageRevision>>)ViewBag.Packages;
     var issued = Model.Values.Where(v => v.Count > 0).Select(v => v.Last()).ToList();
     var now = DateTimeOffset.UtcNow;
+}
+@helper GrantGrid(string grants)
+{
+    <div class="grid">
+    @foreach (var module in Feature.Catalog)
+    {
+        <fieldset><legend>@module.Label</legend>
+        @foreach (var op in module.Actions)
+        {
+            var grant = module.Id + "." + op;
+            <label><input type="checkbox" name="grant" value="@grant" checked="@(grants.Split(',').Contains(grant))" /> @op</label>
+        }
+        </fieldset>
+    }
+    </div>
+    <output aria-live="polite"></output>
 }
 <!doctype html>
 <html lang="en">
@@ -54,9 +71,35 @@
         <div class="card">Expired, unblocked<strong>@issued.Count(p => !p.Blocked && p.End <= now)</strong></div>
         <div class="card">Total issued<strong>@issued.Count</strong></div>
     </div>
+    <section class="tablebox">
+        <h2>Package templates</h2>
+        <p>Save a suggestion or customize its actions first. Editing a template never updates a customer. Apply it separately in the license editor below.</p>
+        <small>Actions require View where available. Payments requires Sales. Stock Summary and Summary require Sales and Purchases. Dashboard also requires Products, Customers and Suppliers.</small>
+        @foreach (var name in PackageRevision.Names)
+        {
+            var versions = packages[name];
+            var selection = versions.Count == 0 ? PackageRevision.Suggestion(name) : versions.Last().Grants;
+            <details class="editor package" data-name="@name">
+                <summary>@name · @(versions.Count == 0 ? "Suggested" : "v" + versions.Count) · @selection.Split(',').Length permissions</summary>
+                @using (Html.BeginForm("SavePackage","SubscriptionAdmin",FormMethod.Post))
+                {
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="package" value="@name" />
+                    <input type="hidden" name="revision" value="@versions.Count" />
+                    @GrantGrid(selection)
+                    <button type="submit">Save @name template</button>
+                }
+                @foreach (var version in versions.AsEnumerable().Reverse())
+                {
+                    <small>v@(version.Revision) · @version.Actor · @DateTimeOffset.FromUnixTimeSeconds(version.Changed).ToString("u") · @version.Grants</small>
+                }
+            </details>
+        }
+    </section>
     @foreach (var pair in Model)
     {
         var current = pair.Value.LastOrDefault();
+        var currentBaseline = current == null ? "" : current.PackageGrants;
         var state = current == null ? "Unissued" : current.Blocked ? (current.End <= now ? "Blocked · expired" : "Blocked") : current.Active ? "Active" : "Expired";
         <section class="tablebox license" id="@pair.Key">
             <div class="row"><h2>@pair.Key</h2><span class="status @(state == "Active" ? "active" : "")">@state</span>
@@ -67,6 +110,7 @@
             </div>
             @if (current != null)
             {
+                <p class="source">@(current.Package ?? "Custom") @(current.Package != null && current.Grants != current.PackageGrants ? "· customer overrides" : "")</p>
                 <p>@current.Grants.Split(',').Length permissions · @current.Grants.Replace(",", ", ")</p>
                 using (Html.BeginForm("Manage","SubscriptionAdmin",FormMethod.Post))
                 {
@@ -95,19 +139,24 @@
                         <label>Duration <input type="number" name="amount" min="1" value="1" required /></label>
                         <select name="unit" aria-label="Issue unit"><option>days</option><option selected>months</option><option>years</option></select>
                     }
-                    <div class="grid">
-                    @foreach (var module in Feature.Catalog)
-                    {
-                        <fieldset><legend>@module.Label</legend>
-                        @foreach (var op in module.Actions)
-                        {
-                            var grant = module.Id + "." + op;
-                            <label><input type="checkbox" name="grant" value="@grant" checked="@(current != null && current.Has(grant))" /> @op</label>
-                        }
-                        </fieldset>
-                    }
+                    <div class="controls">
+                        <label>Package
+                            <select class="picker" data-baseline="@currentBaseline">
+                                <option value="">Keep current choices</option>
+                                @foreach (var name in PackageRevision.Names)
+                                {
+                                    var saved = packages[name].LastOrDefault();
+                                    if (saved != null)
+                                    {
+                                        <option value="@(name + ":" + saved.Revision)" data-grants="@saved.Grants">@name · v@(saved.Revision)</option>
+                                    }
+                                }
+                            </select>
+                        </label>
+                        <input type="hidden" name="snapshot" value="" />
                     </div>
-                    <output aria-live="polite"></output>
+                    <small>Select a saved template to preview its permissions. Previous package overrides are retained. Adjust any boxes before saving. Choosing “Keep current choices” restores this license’s original selection.</small>
+                    @GrantGrid(current == null ? "" : current.Grants)
                     <button name="operation" value="@(current == null ? "Issue" : "Permissions")">@(current == null ? "Issue license" : "Save permissions")</button>
                 }
             </details>
@@ -115,7 +164,7 @@
             @foreach (var row in pair.Value.AsEnumerable().Reverse())
             {
                 <p>@DateTimeOffset.FromUnixTimeSeconds(row.Changed).ToString("u") · @row.Actor · @row.Event · expires @row.End.ToString("u") · @(row.Blocked ? "blocked" : "unblocked")
-                <small>@row.Grants</small></p>
+                <small>@(row.Package ?? "Custom") · @row.Grants</small></p>
             }
             </details>
         </section>
@@ -124,12 +173,28 @@
 </main>
 <script>
 document.querySelectorAll('.editor form').forEach(function(form){
+    var picker = form.querySelector('.picker');
+    if (picker) {
+        picker.addEventListener('change', function(){
+            var original = (picker.dataset.baseline || '').split(',');
+            var proposed = (picker.selectedOptions[0].dataset.grants || '').split(',');
+            form.elements.snapshot.value = picker.value;
+            form.querySelectorAll('[name=grant]').forEach(function(box){
+                var override = picker.dataset.baseline && original.includes(box.value) !== box.defaultChecked;
+                box.checked = !picker.value || override ? box.defaultChecked : proposed.includes(box.value);
+            });
+        });
+    }
     function review(){
         var selected = Array.from(form.querySelectorAll('input:checked'));
         var labels = selected.map(function(input){
             return input.closest('fieldset').querySelector('legend').textContent + ' ' + input.parentNode.textContent.trim();
         });
-        form.querySelector('output').textContent = labels.length + ' selected · ' + labels.join(', ');
+        var diff = Array.from(form.querySelectorAll('[name=grant]')).filter(function(box){
+            return box.checked !== box.defaultChecked;
+        }).map(function(box){ return (box.checked ? '+ ' : '− ') + box.value; });
+        form.querySelector('output').textContent = labels.length + ' selected · ' + labels.join(', ') +
+            (diff.length ? ' | Changes · ' + diff.join(', ') : '');
     }
     form.addEventListener('change', review);
     review();
