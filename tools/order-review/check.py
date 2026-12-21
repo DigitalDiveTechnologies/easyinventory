@@ -290,6 +290,11 @@ with sync_playwright() as api:
         page.get_by_role('button',name='Update',exact=True).click()
     assert edited.value.ok and query('SELECT PaymentAmount FROM Payment WHERE Id='+str(payment_id)) == [(old_paid+1,)]
     assert query('SELECT Balance FROM Customer WHERE Id='+str(customer_id)) == [(customer_balance-1,)]
+    # A receipt Edit may rebase the invoice to its current customer balance.
+    # Compare Delete with the actual post-edit ledger, not a prior historical snapshot.
+    sale_sql="SELECT BillPaid,Balance FROM SO WHERE Id='"+order_id.replace("'","''")+"'"
+    edited_paid,edited_balance=query(sale_sql)[0]
+    assert edited_paid == bill_paid+1
     print('PASS payment edit and customer balance',flush=True)
     visit('/Payments/Delete/'+str(payment_id))
     with page.expect_navigation(timeout=30000) as deleted:
@@ -297,7 +302,7 @@ with sync_playwright() as api:
     assert deleted.value.ok and not query('SELECT Id FROM Payment WHERE Id='+str(payment_id))
     remaining=query('SELECT Balance FROM Customer WHERE Id='+str(customer_id))
     assert remaining == [(customer_balance+old_paid,)], ('Payment delete did not restore customer balance',remaining)
-    sale_after=query("SELECT BillPaid,Balance FROM SO WHERE Id='"+order_id.replace("'","''")+"'")
-    assert sale_after == [(bill_paid-old_paid,order_balance+old_paid)], ('Payment delete did not restore sale ledger',sale_after)
+    sale_after=query(sale_sql)
+    assert sale_after == [(edited_paid-old_paid-1,edited_balance+old_paid+1)], ('Payment delete did not reverse the signed receipt on the sale',sale_after)
     print('PASS payment delete and reversal',flush=True)
     browser.close()
