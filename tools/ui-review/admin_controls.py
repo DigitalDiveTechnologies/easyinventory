@@ -83,10 +83,17 @@ def check_controls(page, base, login, password):
     def search(route, endpoint):
         visit(route)
         expect(page.locator('#btnSearch')).to_be_enabled()
+        result = page.locator('#NewData').first
+        result.evaluate("""el => {
+            let probe = document.createElement('span');
+            probe.id='qa-report-refresh-probe';
+            el.appendChild(probe);
+        }""")
         with page.expect_response(lambda r: endpoint in r.url,timeout=12000) as res:
             page.locator('#btnSearch').click()
         assert res.value.ok, (endpoint,res.value.status)
-        expect(page.locator('#NewData')).to_be_visible()
+        expect(page.locator('#qa-report-refresh-probe')).to_have_count(0)
+        expect(result.locator('table').first).to_be_visible()
 
     def menu():
         visit('/Home/Index')
@@ -117,8 +124,9 @@ def check_controls(page, base, login, password):
         page.locator('#Password2').fill('Temp-'+secrets.token_hex(12))
         submit('Save')
         expect(page.locator('#OldPassword')).to_be_visible()
-        visit('/UserManagement/Logout')
-        visit('/UserManagement/Login')
+        with page.expect_navigation(wait_until='load',timeout=30000) as signout:
+            page.get_by_role('button',name='Sign out',exact=True).first.click()
+        assert signout.value.ok and '/UserManagement/Login' in page.url
         page.locator('#Login').fill(login)
         page.locator('#Password').fill(password)
         with page.expect_navigation(wait_until='load',timeout=60000):

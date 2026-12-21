@@ -393,17 +393,16 @@
                             if (ManagedInventory.Enabled)
                             {
                                 <li><span>@user.Login</span></li>
-                                <li>@using (Html.BeginForm("Logout","UserManagement",FormMethod.Post))
-                                {
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit">Sign out</button>
-                                }</li>
                             }
                             else
                             {
-                            <li>@Html.ActionLink(user.Login, "Edit", "Employees", new { id = 0 }, null)</li>
-                            <li>@Html.ActionLink("Logout", "Logout", "UserManagement")</li>
+                                <li>@Html.ActionLink(user.Login, "Edit", "Employees", new { id = 0 }, null)</li>
                             }
+                            <li>@using (Html.BeginForm("Logout", "UserManagement", FormMethod.Post))
+                            {
+                                @Html.AntiForgeryToken()
+                                <button type="submit">Sign out</button>
+                            }</li>
                         }
                     </ul>
                 </div>

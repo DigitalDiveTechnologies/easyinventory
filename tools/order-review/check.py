@@ -297,5 +297,7 @@ with sync_playwright() as api:
     assert deleted.value.ok and not query('SELECT Id FROM Payment WHERE Id='+str(payment_id))
     remaining=query('SELECT Balance FROM Customer WHERE Id='+str(customer_id))
     assert remaining == [(customer_balance+old_paid,)], ('Payment delete did not restore customer balance',remaining)
+    sale_after=query("SELECT BillPaid,Balance FROM SO WHERE Id='"+order_id.replace("'","''")+"'")
+    assert sale_after == [(bill_paid-old_paid,order_balance+old_paid)], ('Payment delete did not restore sale ledger',sale_after)
     print('PASS payment delete and reversal',flush=True)
     browser.close()

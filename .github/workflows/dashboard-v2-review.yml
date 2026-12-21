@@ -82,6 +82,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
       - name: Restore and build exact source commit
         shell: pwsh
         run: |
