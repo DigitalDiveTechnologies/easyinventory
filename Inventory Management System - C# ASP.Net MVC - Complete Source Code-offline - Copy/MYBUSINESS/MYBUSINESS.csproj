@@ -3067,6 +3067,9 @@
     <Content Include="Views\SOSR\Index.cshtml" />
     <Content Include="Views\SOSR\_SelectedSOSR.cshtml" />
     <Content Include="Views\Shared\_LayoutLogin.cshtml" />
+    <Content Include="Views\Shared\_ThemeHead.cshtml" />
+    <Content Include="Views\Shared\_ThemeControl.cshtml" />
+    <Content Include="Content\custom\theme.css" />
     <Content Include="Views\NotAllowed\UnAuthorized.cshtml" />
     <Content Include="Views\POPR\_SelectedPOPR.cshtml" />
     <Content Include="Views\POPR\Delete.cshtml" />

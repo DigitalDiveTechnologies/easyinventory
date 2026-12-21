@@ -23,10 +23,12 @@
         .entry input,.entry select,.entry button{padding:.6rem;max-width:100%;border:1px solid #8294a6;border-radius:.35rem;font:inherit}
         .entry button{background:#16304a;color:white;cursor:pointer}
     </style>
+    @Html.Partial("~/Views/Shared/_ThemeHead.cshtml")
 </head>
-<body>
+<body class="owner-page">
     <header>Digital Dive Inventory · Private owner portal</header>
     <main>
+    @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
         <h1>Customer subscriptions</h1>
         @using (Html.BeginForm("Logout", "SubscriptionAdmin", FormMethod.Post))
         {

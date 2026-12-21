@@ -53,10 +53,12 @@
         label{display:inline-block;margin-right:.5rem}output{display:block;margin:1rem 0;padding:.8rem;border-radius:.5rem;background:#eaf7f4}
         details{margin-top:1rem}small{display:block;overflow-wrap:anywhere}
     </style>
+    @Html.Partial("~/Views/Shared/_ThemeHead.cshtml")
 </head>
-<body>
+<body class="owner-page">
 <header>Digital Dive Inventory · Private owner portal</header>
 <main>
+    @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
     @using (Html.BeginForm("Logout","SubscriptionAdmin",FormMethod.Post))
     {
         @Html.AntiForgeryToken()

@@ -1,3 +1,4 @@
+from theme_review import theme_pair, check_reload
 from pathlib import Path
 import sys
 from playwright.sync_api import sync_playwright, Error
@@ -25,12 +26,19 @@ def capture(mode, name, password, out):
             page.screenshot(path=out)
             return
         assert response.status==200, (response.status, page.title(), page.locator('body').inner_text()[:280])
+        if mode in ('managed','owner'):
+            check_reload(page)
+            theme_pair(page,mode+'-login')
         user_field="username" if mode in ("owner","managed") else "Login"
         pass_field="password" if mode in ("owner","managed") else "Password"
         page.locator(f'input[name="{user_field}"]').fill(name)
         page.locator(f'input[name="{pass_field}"]').fill(password)
         with page.expect_navigation(wait_until="load",timeout=30000):
             page.locator('button[type="submit"], input[type="submit"]').first.click()
+        if mode in ('managed','owner'):
+            assert page.locator('html').get_attribute('data-theme') == 'dark'
+            theme_pair(page,mode+'-portal')
+            page.locator('#inventory-theme').select_option('light')
         if mode=="managed":
             managed_test(browser,page,base,Path(out))
             return
@@ -133,6 +141,8 @@ def managed_test(browser, page, base, out):
             box.locator('select[name=unit]').select_option("days")
         if n==2 and op=="Issue":
             assert "3 selected" in box.locator("output").inner_text()
+            theme_pair(page,'managed-grants')
+            page.locator('#inventory-theme').select_option('light')
             page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True)
         submit(n,op)
     # Verify rejected requests leave both licenses unissued.
