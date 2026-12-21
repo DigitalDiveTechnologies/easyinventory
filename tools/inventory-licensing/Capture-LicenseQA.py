@@ -103,8 +103,11 @@ def managed_test(browser, page, base, out):
     def section(n):
         return page.locator(f"#qa-license-0{n}")
     def submit(n,operation):
+        button=section(n).locator(f'button[value="{operation}"]')
+        button.scroll_into_view_if_needed()
+        assert button.evaluate("b=>b.form.checkValidity()"),operation
         with page.expect_navigation():
-            section(n).locator(f'button[value="{operation}"]').click()
+            button.press("Enter")
         check(page)
         message=page.locator('[role=status]').inner_text()
         assert "recorded" in message,message
@@ -208,6 +211,12 @@ def managed_test(browser, page, base, out):
     template("Standard",{"purchases.Edit":True})
     assert before==[section(n).inner_text() for n in (1,2)]
     route(b,"/POPR/Edit",post=True)
+    stale=page.request.post(base+"/SubscriptionAdmin/Manage",form={
+        "__RequestVerificationToken":page.locator('input[name=__RequestVerificationToken]').first.input_value(),
+        "customer":"qa-license-02","revision":"1","operation":"Permissions",
+        "grant":"sales.View","snapshot":"Standard:1"})
+    assert "Template changed" in stale.text()
+    route(b,"/SOSR/Index")
     original_end=section(2).locator("time").get_attribute("data-expiry")
     edit(2,{},"Permissions","Standard:2")
     assert section(2).locator("time").get_attribute("data-expiry")==original_end
