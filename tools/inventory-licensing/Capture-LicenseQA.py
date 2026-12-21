@@ -103,19 +103,34 @@ def managed_test(browser, page, base, out):
     def section(n):
         return page.locator(f"#qa-license-0{n}")
     def submit(n,operation):
+        button=section(n).locator(f'button[value="{operation}"]')
+        button.scroll_into_view_if_needed()
+        assert button.evaluate("b=>b.form.checkValidity()"),operation
         with page.expect_navigation():
-            section(n).locator(f'button[value="{operation}"]').click()
+            button.press("Enter")
         check(page)
         message=page.locator('[role=status]').inner_text()
         assert "recorded" in message,message
-    def edit(n,changes,op="Permissions"):
+    def template(name, changes):
+        box=page.locator(f'.package[data-name="{name}"]')
+        box.locator("summary").click()
+        for grant,checked in changes.items():
+            box.locator(f'input[value="{grant}"]').set_checked(checked)
+        with page.expect_navigation():
+            box.locator("button").click()
+        check(page)
+        assert "template saved" in page.locator('[role=status]').inner_text()
+    def edit(n,changes,op="Permissions",snapshot=None):
         box=section(n)
         box.locator(".editor summary").click()
+        if snapshot:
+            box.locator(".picker").select_option(snapshot)
+            assert box.locator("[name=snapshot]").input_value()==snapshot
         for grant,checked in changes.items():
             box.locator(f'input[value="{grant}"]').set_checked(checked)
         if op=="Issue":
             box.locator('input[name=amount]').fill("14")
-            box.locator('select').select_option("days")
+            box.locator('select[name=unit]').select_option("days")
         if n==2 and op=="Issue":
             assert "3 selected" in box.locator("output").inner_text()
             page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True)
@@ -132,7 +147,15 @@ def managed_test(browser, page, base, out):
                     {"amount":"121"},{"unit":"weeks"},{"revision":"1"}]:
         reject(invalid)
     edit(1,{"sales.View":True},"Issue")
-    edit(2,{"purchases.View":True,"purchases.Add":True,"purchases.Print":True},"Issue")
+    template("Basic",{})
+    template("Premium",{})
+    template("Standard",{"sales.View":False,"sales.Add":False,"sales.Print":False,
+                         "products.View":False,"products.Add":False,"stock.View":False,
+                         "customers.View":False,"customers.Add":False,"suppliers.View":False,
+                         "suppliers.Add":False,"purchases.Print":False})
+    assert "Custom" in section(1).locator(".source").inner_text()
+    edit(2,{"purchases.Print":True},"Issue","Standard:1")
+    assert "Standard:1 · customer overrides" in section(2).locator(".source").inner_text()
     def login(n,secret):
         p=browser.new_context(ignore_https_errors=True,viewport={"width":1440,"height":990}).new_page()
         p.goto(base+"/UserManagement/Login")
@@ -181,6 +204,28 @@ def managed_test(browser, page, base, out):
         "customer":"qa-license-01","revision":"1"})
     assert "Owner portal sign-in" in employee_attempt.text()
     route(a,"/SOSR/Index",200)
+    denied=a.request.post(base+"/SubscriptionAdmin/SavePackage",form={
+        "__RequestVerificationToken":token, "package":"Basic","revision":"1","grant":"sales.View"})
+    assert "Owner portal sign-in" in denied.text()
+    before=[section(n).inner_text() for n in (1,2)]
+    template("Standard",{"purchases.Edit":True})
+    assert before==[section(n).inner_text() for n in (1,2)]
+    route(b,"/POPR/Edit",post=True)
+    stale=page.request.post(base+"/SubscriptionAdmin/Manage",form={
+        "__RequestVerificationToken":page.locator('input[name=__RequestVerificationToken]').first.input_value(),
+        "customer":"qa-license-02","revision":"1","operation":"Permissions",
+        "grant":"sales.View","snapshot":"Standard:1"})
+    assert "Template changed" in stale.text()
+    route(b,"/SOSR/Index")
+    original_end=section(2).locator("time").get_attribute("data-expiry")
+    edit(2,{},"Permissions","Standard:2")
+    assert section(2).locator("time").get_attribute("data-expiry")==original_end
+    assert "Standard:2 · customer overrides" in section(2).locator(".source").inner_text()
+    route(b,"/POPR/PrintSO3",404)
+    route(a,"/POPR/Index")
+    page.locator('.package[data-name="Standard"] summary').click()
+    page.screenshot(path=str(out.with_name("package-history.png")),full_page=True)
+    print("Packages PASS: editable suggestions, snapshot issue, override retained, no retroactive change, explicit reapply, employee denied")
     def expiry():
         return int(section(1).locator("time").get_attribute("data-expiry"))
     # Same route and same employee primary key in two concurrent sessions.
@@ -208,6 +253,9 @@ def managed_test(browser, page, base, out):
     edit(1,{"sales.Add":False})
     route(a,"/SOSR/Create")
     submit(1,"Block")
+    blocked=section(1).inner_text()
+    template("Basic",{"products.Add":True})
+    assert blocked==section(1).inner_text()
     route(a,"/SOSR/Index")
     route(a,"/SOSR/SearchData")
     route(a,"/SOSR/Create",post=True)
@@ -216,7 +264,7 @@ def managed_test(browser, page, base, out):
     page.screenshot(path=str(out.with_name("owner-blocked.png")),full_page=True)
     for unit in ("days","months","years"):
         before=dt.datetime.fromtimestamp(expiry(),dt.timezone.utc)
-        section(1).locator("select").select_option(unit)
+        section(1).locator("select[name=unit]").select_option(unit)
         submit(1,"Renew")
         if unit=="days":
             expected=before+dt.timedelta(days=1)

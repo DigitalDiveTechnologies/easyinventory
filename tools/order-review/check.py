@@ -142,6 +142,9 @@ with sync_playwright() as api:
         assert not page.locator('#'+field).evaluate('el => el.checkValidity()')
         rejected(field,product=True)
         fill(field,valid)
+    order(False,True,4)
+    assert submit.is_enabled(), 'opening units unavailable before first purchase'
+    print('PASS assigned supplier opening units available before first purchase')
     order(True,qty=2)
     fill('discount',5)
     fill('paid',10)
@@ -152,6 +155,15 @@ with sync_playwright() as api:
     assert submit.is_enabled(), page.locator('#order-message').text_content()
     page.locator('#selectedProducts input[id^=quantity]').first.fill('6')
     rejected('oversell editing existing sale')
+    page.locator('#selectedProducts input[id^=quantity]').first.fill('2')
+    assert amount('paid') == 10 and amount('balance') == 15
+    with page.expect_navigation(timeout=30000) as saved:
+        submit.click()
+    assert saved.value.ok,(saved.value.status,page.title())
+    assert query('SELECT Stock FROM Product WHERE Id=1') == [(3,)]
+    assert query('SELECT Balance FROM Customer WHERE Id=1') == [(15,)]
+    assert query('SELECT SUM(PaymentAmount) FROM Payment') == [(10,)]
+    print('PASS legitimate sale edit with partial payment')
     order(False,qty=3)
     fill('discount',5)
     fill('paid',10)
