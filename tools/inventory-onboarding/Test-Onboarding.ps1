@@ -117,31 +117,31 @@ function Owner-Screenshot($managed=$false) {
   $ap=$server.CreateElement('application'); $ap.SetAttribute('path','/'); $ap.SetAttribute('applicationPool','InventoryQAPool'); $null=$site.AppendChild($ap)
   $vdir=$server.CreateElement('virtualDirectory'); $vdir.SetAttribute('path','/'); $vdir.SetAttribute('physicalPath',$app); $null=$ap.AppendChild($vdir)
   $bindings=$server.CreateElement('bindings'); $null=$site.AppendChild($bindings)
-  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:44391:localhost'); $null=$bindings.AppendChild($binding)
+  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:49391:localhost'); $null=$bindings.AppendChild($binding)
   $null=$sites.AppendChild($site)
   $hostFile=Join-Path $env:RUNNER_TEMP 'inventory-qa-host.config'
   $server.Save($hostFile)
   $cert=$null; $installed=$false; $ownerProcess=$null
   try {
     # Use the runner's installed IIS Express loopback certificate. Never mint one.
-    $bindingInfo = netsh http show sslcert ipport=0.0.0.0:44391
-    if ($LASTEXITCODE -ne 0) {
-      $existing=Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.HasPrivateKey -and $_.Subject -eq 'CN=localhost' -and $_.NotAfter -gt (Get-Date) } | Select-Object -First 1
-      if (!$existing) { throw 'Runner lacks a preinstalled IIS Express localhost certificate' }
-      & netsh http add sslcert ipport=0.0.0.0:44391 "certhash=$($existing.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
-      if ($LASTEXITCODE) { throw 'Missing test TLS binding' }
-      $installed=$true
-    }
+    $existing=Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.HasPrivateKey -and $_.Subject -eq 'CN=localhost' } | Sort-Object NotAfter -Descending | Select-Object -First 1
+    if (!$existing) { throw 'Runner lacks a preinstalled IIS Express localhost certificate' }
+    & netsh http add sslcert ipport=0.0.0.0:49391 "certhash=$($existing.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
+    if ($LASTEXITCODE) { throw 'Missing test TLS binding' }
+    $installed=$true
     $serverStdOut=Join-Path $env:RUNNER_TEMP 'owner-iis-output.txt'
     $serverStdErr=Join-Path $env:RUNNER_TEMP 'owner-iis-error.txt'
     $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/siteid:31','/systray:false','/trace:error') -PassThru -RedirectStandardOutput $serverStdOut -RedirectStandardError $serverStdErr
     $env:QA_OWNER=$ownerPass
     $mode=if ($managed) {'managed'} else {'owner'}
     python $captureScript $mode (Join-Path $captures ($mode+'.png'))
-    if ($LASTEXITCODE) { throw 'Browser checks failed' }
+    if ($LASTEXITCODE) {
+      Get-Content $serverStdOut,$serverStdErr -Tail 10 | Where-Object { $_ -match 'HTTP status|Failed to register|Successfully registered|IIS Express is running' }
+      throw 'Browser checks failed'
+    }
   } finally {
     if ($ownerProcess -and -not $ownerProcess.HasExited) { Stop-Process -Id $ownerProcess.Id -Force; $ownerProcess.WaitForExit() }
-    if ($installed) { & netsh http delete sslcert ipport=0.0.0.0:44391 | Out-Null }
+    if ($installed) { & netsh http delete sslcert ipport=0.0.0.0:49391 | Out-Null }
     Remove-Item $ownerConfig,$registryTarget -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
@@ -245,6 +245,15 @@ msbuild $project[0].FullName `
   New-Item -Type Directory -Force $appData | Out-Null
   $configPath=Join-Path $app 'Web.config'
   $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
+  $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $app 'bin/MYBUSINESS.dll')))
+  $probe=$assembly.CreateInstance('MYBUSINESS.CustomClasses.Policy')
+  $probe.Expiry=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+  if ($probe.Active) { throw 'Expiry must be exclusive' }
+  $probe.Expiry+=3600
+  if (!$probe.Active) { throw 'Future policy should be active' }
+  $probe.Blocked=$true
+  if ($probe.Active) { throw 'Block must override expiry' }
+  Write-Output 'Policy expiry and block checks PASS'
   Owner-Screenshot $true
   foreach ($f in $fixtures[0..1]) {
     SQL $f.Db "IF (SELECT COUNT(*) FROM dbo.Employee)<>1 OR NOT EXISTS(SELECT 1 FROM dbo.Employee WHERE Login='$($f.Admin)' AND Password='!managed-v1' AND IsActive=1 AND EmployeeTypeId=1 AND RightId=1) THROW 51000,'Wrong employee',1"
