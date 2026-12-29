@@ -78,6 +78,9 @@ namespace MYBUSINESS.Controllers
                     config.RegistryPublicKey, DateTimeOffset.UtcNow);
                 return View(registry);
             }
+            catch (System.Data.SqlClient.SqlException) { return Unavailable(); }
+            catch (InvalidOperationException) { return Unavailable(); }
+            catch (CryptographicException) { return Unavailable(); }
             catch (IOException) { return Unavailable(); }
             catch (UnauthorizedAccessException) { return Unavailable(); }
         }
@@ -98,6 +101,9 @@ namespace MYBUSINESS.Controllers
                     Request.Form.GetValues("grant"), config.Username);
                 return RedirectToAction("Index");
             }
+            catch (System.Data.SqlClient.SqlException) { return Unavailable(); }
+            catch (InvalidOperationException) { return Unavailable(); }
+            catch (CryptographicException) { return Unavailable(); }
             catch (IOException) { return Unavailable(); }
             catch (UnauthorizedAccessException) { return Unavailable(); }
         }
@@ -114,47 +120,32 @@ namespace MYBUSINESS.Controllers
             if (!Int32.TryParse(Request.Form["revision"], out revision) ||
                 !ManagedInventory.DirectoryMap().Values.Contains(Request.Form["customer"]))
                 return new HttpStatusCodeResult(400);
+            var id = Request.Form["customer"];
+            bool onboarding = TenantEnrollment.Enabled(id) && revision == 0;
+            if (onboarding && Request.Form["operation"] != "CreateAdmin") return new HttpStatusCodeResult(400);
+            if (!onboarding && Request.Form["operation"] == "CreateAdmin") return new HttpStatusCodeResult(409);
             Int32.TryParse(Request.Form["amount"], out duration);
             try
             {
                 TempData["Result"] = ManagedInventory.Apply(Request.Form["customer"], revision,
-                    Request.Form["operation"], Request.Form.GetValues("grant"), duration,
-                    Request.Form["unit"], config.Username, Request.Form["snapshot"]);
+                    onboarding ? "Issue" : Request.Form["operation"], Request.Form.GetValues("grant"), duration,
+                    Request.Form["unit"], config.Username, Request.Form["snapshot"], Request.Form["admin"],
+                    Request.Unvalidated.Form["newPassword"], Request.Unvalidated.Form["confirmation"]);
                 return RedirectToAction("Index");
             }
+            catch (System.Data.SqlClient.SqlException) { return Unavailable(); }
+            catch (InvalidOperationException) { return Unavailable(); }
+            catch (CryptographicException) { return Unavailable(); }
             catch (IOException) { return Unavailable(); }
             catch (UnauthorizedAccessException) { return Unavailable(); }
         }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
+        // Signed registry is strictly read-only in the web portal.
+        [HttpPost, ValidateAntiForgeryToken]
         public ActionResult Record()
         {
-            if (ManagedInventory.Enabled) return HttpNotFound();
             NoStore();
-            var config = Configuration();
-            if (config == null) return HttpNotFound();
-            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
-
-            try
-            {
-                var file = Request.Files["license"];
-                int months;
-                if (file == null || file.ContentLength < 1 || file.ContentLength > 8192
-                    || !Int32.TryParse(Request.Form["months"], out months))
-                    TempData["Result"] = "Choose a signed file up to 8 KB and its term.";
-                else
-                {
-                    using (var reader = new StreamReader(file.InputStream))
-                        TempData["Result"] = SubscriptionRegistry.Record(
-                            Server.MapPath("~/App_Data/InventorySubscriptions"), config.RegistryPublicKey,
-                            Request.Form["customer"], reader.ReadToEnd(), months, Request.Form["operation"],
-                            DateTimeOffset.UtcNow);
-                }
-                return RedirectToAction("Index");
-            }
-            catch (IOException) { return Unavailable(); }
-            catch (UnauthorizedAccessException) { return Unavailable(); }
+            return HttpNotFound();
         }
 
         private OwnerPortalCredentials Configuration()
@@ -207,7 +198,7 @@ namespace MYBUSINESS.Controllers
         {
             Response.StatusCode = 503;
             Response.TrySkipIisCustomErrors = true;
-            return Content("Subscription registry is unavailable. Check the private registry setup.", "text/plain");
+            return Content("License status unavailable. Reload the owner dashboard before retrying. Check private storage and tenant setup.", "text/plain");
         }
     }
 }

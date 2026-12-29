@@ -7,6 +7,10 @@ on:
       - '**/SubscriptionAdmin/**'
       - '**/SubscriptionAdminController.cs'
       - '**/SubscriptionRegistry.cs'
+      - '**/ManagedInventory.cs'
+      - '**/TenantEnrollment.cs'
+      - '**/UserManagementController.cs'
+      - 'tools/inventory-onboarding/**'
 permissions:
   contents: read
 jobs:
@@ -36,7 +40,7 @@ jobs:
         run: |
           python -m pip install playwright
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          ./tools/inventory-licensing/Test-ThreeCustomerAccounts.ps1
+          ./tools/inventory-onboarding/Test-Onboarding.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

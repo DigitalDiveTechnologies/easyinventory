@@ -179,6 +179,7 @@ namespace MYBUSINESS.CustomClasses
         {
             var users = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var databases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pinned = new HashSet<Guid>();
             var settings = ConfigurationManager.AppSettings;
             if (!Enabled || settings["Inventory.CustomerId"] != null || settings["Inventory.LicensePublicKey"] != null)
                 throw new ConfigurationErrorsException("Invalid managed mode.");
@@ -194,6 +195,10 @@ namespace MYBUSINESS.CustomClasses
                 if (entity.Provider != "System.Data.SqlClient" || String.IsNullOrWhiteSpace(sql.InitialCatalog)
                     || !String.IsNullOrEmpty(sql.AttachDBFilename) || !databases.Add(sql.InitialCatalog.Trim()))
                     throw new ConfigurationErrorsException("A distinct SQL catalog is required per tenant.");
+                if (TenantEnrollment.Enabled(id) &&
+                    (!Regex.IsMatch(settings[key], @"\A[A-Za-z0-9][A-Za-z0-9._-]{2,49}\z") ||
+                     !pinned.Add(TenantEnrollment.CatalogId(id))))
+                    throw new ConfigurationErrorsException("Expected a unique database and a single reserved login.");
                 foreach (var login in settings[key].Split(','))
                 {
                     if (String.IsNullOrWhiteSpace(login) || users.ContainsKey(login.Trim()))
@@ -232,6 +237,12 @@ namespace MYBUSINESS.CustomClasses
         public static List<Policy> History(string id)
         {
             string path = PathFor(id);
+            if (TenantEnrollment.Enabled(id))
+            {
+                if (File.Exists(path)) throw new InvalidOperationException("Existing license cannot be enrolled.");
+                var payload = TenantEnrollment.Read(id);
+                return payload == null ? new List<Policy>() : DecodeHistory(id, payload);
+            }
             byte[] bytes;
             try
             {
@@ -240,7 +251,11 @@ namespace MYBUSINESS.CustomClasses
                     bytes = reader.ReadBytes(checked((int)file.Length));
             }
             catch (FileNotFoundException) { return new List<Policy>(); }
-            bytes = MachineKey.Unprotect(bytes, "Inventory.Managed.1", id);
+            return DecodeHistory(id, MachineKey.Unprotect(bytes, "Inventory.Managed.1", id));
+        }
+
+        static List<Policy> DecodeHistory(string id, byte[] bytes)
+        {
             var rows = new JavaScriptSerializer().Deserialize<List<Policy>>(Encoding.UTF8.GetString(bytes));
             if (rows.Count == 0 || rows.Where((p,i) => p.Schema != 1 || p.Customer != id ||
                 p.Revision != i + 1 || !Feature.Valid(p.Grants) || p.Expiry <= 0).Any())
@@ -249,7 +264,8 @@ namespace MYBUSINESS.CustomClasses
         }
 
         public static string Apply(string id, int revision, string operation, string[] grants,
-            int amount, string unit, string actor, string snapshot = null)
+            int amount, string unit, string actor, string snapshot = null,
+            string admin = null, string password = null, string confirmation = null)
         {
             string path = PathFor(id);
             using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
@@ -258,6 +274,18 @@ namespace MYBUSINESS.CustomClasses
                 var old = history.LastOrDefault();
                 if (revision != history.Count) return "Changed elsewhere. Review the latest record.";
                 if ((old == null) != (operation == "Issue")) return "Check the current license status.";
+                bool enrolled = TenantEnrollment.Enabled(id);
+                if (old == null && enrolled)
+                {
+                    if (admin != TenantEnrollment.ReservedLogin(id) ||
+                        String.Equals(admin, actor, StringComparison.OrdinalIgnoreCase))
+                        return "Check the reserved admin login. It must differ from the owner.";
+                    if (String.IsNullOrWhiteSpace(password) || password.Length < 14 || password.Length > 128 ||
+                        password != confirmation || String.Equals(password, admin, StringComparison.OrdinalIgnoreCase))
+                        return "Enter matching passwords of 14 to 128 characters.";
+                    amount = 1;
+                    unit = "months";
+                }
                 var now = DateTimeOffset.UtcNow;
                 var next = new Policy { Schema = 1, Customer = id, Revision = revision + 1,
                     Package = old == null ? null : old.Package,
@@ -298,8 +326,14 @@ namespace MYBUSINESS.CustomClasses
                 else if (operation == "Unblock" && old.Blocked) next.Blocked = false;
                 else if (operation != "Permissions") return "Invalid operation for this license.";
 
+                if (enrolled && old == null) next.Event += " · created admin " + admin;
                 history.Add(next);
                 var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(history));
+                if (enrolled)
+                {
+                    TenantEnrollment.Store(id, revision, bytes, password);
+                    return id + " · " + next.Event + " recorded. Effective on the next request.";
+                }
                 string temp = path + "." + Guid.NewGuid().ToString("N");
                 try
                 {

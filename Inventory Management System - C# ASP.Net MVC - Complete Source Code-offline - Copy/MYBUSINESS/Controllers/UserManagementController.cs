@@ -39,7 +39,6 @@ namespace MYBUSINESS.Controllers
                 return View();
             }
 
-            var encrypted = Encryption.Encrypt(Password, "d3A#");
             string id = null;
             bool managed = ManagedInventory.Enabled;
             if (managed)
@@ -48,10 +47,13 @@ namespace MYBUSINESS.Controllers
                 if (!ManagedInventory.DirectoryMap().TryGetValue(Login, out id))
                     return InvalidLogin();
             }
+            bool enrolled = managed && TenantEnrollment.Enabled(id);
+            if (enrolled && !TenantEnrollment.Verify(id, Login, Password)) return InvalidLogin();
+            var encrypted = enrolled ? TenantEnrollment.Marker : Encryption.Encrypt(Password, "d3A#");
             using (var db = managed ? new BusinessContext("name=Inventory." + id) : new BusinessContext())
             {
                 var employee = db.Employees.FirstOrDefault(e => e.Login == Login && e.Password == encrypted);
-                if (employee == null) return InvalidLogin();
+                if (employee == null || (enrolled && employee.Id != 1)) return InvalidLogin();
                 if (managed)
                 {
                     var policy = ManagedInventory.History(id).LastOrDefault();
