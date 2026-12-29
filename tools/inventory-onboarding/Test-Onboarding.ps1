@@ -124,11 +124,17 @@ function Owner-Screenshot($managed=$false) {
   $cert=$null; $installed=$false; $ownerProcess=$null
   try {
     # Use the runner's installed IIS Express loopback certificate. Never mint one.
-    $existing=Get-ChildItem Cert:\LocalMachine\My | Where-Object { $_.HasPrivateKey -and $_.Subject -eq 'CN=localhost' } | Sort-Object NotAfter -Descending | Select-Object -First 1
-    if (!$existing) { throw 'Runner lacks a preinstalled IIS Express localhost certificate' }
-    & netsh http add sslcert ipport=0.0.0.0:49391 "certhash=$($existing.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
-    if ($LASTEXITCODE) { throw 'Missing test TLS binding' }
-    $installed=$true
+    $available=@(Get-ChildItem Cert:\LocalMachine\My -ErrorAction SilentlyContinue | Where-Object {
+      $_.HasPrivateKey -and $_.Subject -eq 'CN=localhost'
+    } | Sort-Object NotAfter -Descending)
+    Write-Output ("Installed local TLS candidates: "+$available.Count)
+    foreach ($candidateCert in $available) {
+      $store=$candidateCert.PSParentPath.Split('\')[-1]
+      $result=& netsh http add sslcert ipport=0.0.0.0:49391 "certhash=$($candidateCert.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' "certstorename=$store"
+      if (!$LASTEXITCODE) { $installed=$true; break }
+      Write-Output ($result | Where-Object { $_ -match 'Error|specified|session' })
+    }
+    if (!$installed) { throw 'No usable preinstalled localhost binding' }
     $serverStdOut=Join-Path $env:RUNNER_TEMP 'owner-iis-output.txt'
     $serverStdErr=Join-Path $env:RUNNER_TEMP 'owner-iis-error.txt'
     $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/siteid:31','/systray:false','/trace:error') -PassThru -RedirectStandardOutput $serverStdOut -RedirectStandardError $serverStdErr
