@@ -251,6 +251,49 @@ def managed_test(browser, page, base, out):
     edit(2,{"customers.Add":False,"customers.View":False})
     route(b,"/Customers/Index")
     print("Managed database PASS: permitted write visible only to tenant B, denied for tenant A")
+    # Native API uses the same session and current policy, rather than a parallel identity.
+    def mobile(p, path, status=200):
+        r=p.request.get(base+"/InventoryMobile/"+path, max_redirects=0)
+        assert r.status==status,(path,r.status)
+        if status==200:
+            assert "no-store" in r.headers.get("cache-control",""),path
+            return r.json()
+    mobile(page,"Session",403)  # owner session cannot access employee API
+    mobile(a,"Sales")
+    mobile(b,"Sales",403)
+    mobile(a,"Products",403)
+    mobile(a,"Stock",403)
+    mobile(b,"Stock",403)
+    aa=mobile(a,"Session")
+    assert aa["authenticated"] and "sales.View" in aa["features"] and "purchases.View" not in aa["features"]
+    assert aa["antiForgeryToken"]
+    assert not any(k in aa for k in ("employee","password","customer","login","connectionString"))
+    edit(1,{"products.View":True})
+    edit(2,{"products.View":True})
+    for p,n in ((a,1),(b,2)):
+        rows=mobile(p,"Products?q=QA-MOBILE&customer=qa-license-02")["items"]
+        assert len(rows)==1 and rows[0]["id"]==91 and rows[0]["name"]==f"QA Mobile qa-license-0{n}",rows
+        assert rows[0]["stock"] is None and rows[0]["salePrice"]==4
+        assert "purchasePrice" not in rows[0] and "supplierId" not in rows[0]
+    mobile(a,"Products?page=0",400)
+    mobile(a,"Products?q="+("x"*101),400)
+    edit(1,{"purchases.View":True,"stock.View":True})
+    assert mobile(a,"Stock?q=QA-MOBILE")["items"][0]["stock"]==17
+    assert mobile(a,"Products?q=QA-MOBILE")["items"][0]["stock"]==17
+    mobile(b,"Stock",403)
+    edit(1,{"stock.View":False,"purchases.View":False,"products.View":False})
+    edit(2,{"products.View":False})
+    mobile(a,"Products",403)
+    mobile(a,"Stock",403)
+    # Existing logout endpoint and MVC anti-forgery token, no alternate authentication.
+    fresh=login(1,os.environ["QA_A"])
+    session=mobile(fresh,"Session")
+    logout=fresh.request.post(base+"/UserManagement/Logout",
+        form={"__RequestVerificationToken":session["antiForgeryToken"]},max_redirects=0)
+    assert logout.status==302,logout.status
+    mobile(fresh,"Session",403)
+    fresh.context.close()
+    print("Mobile API PASS: owner and feature denial, tenant-isolated search, restricted stock, validated pagination, same logout")
     original=expiry()
     edit(1,{"sales.Add":True})
     assert expiry()==original
@@ -258,6 +301,8 @@ def managed_test(browser, page, base, out):
     edit(1,{"sales.Add":False})
     route(a,"/SOSR/Create")
     submit(1,"Block")
+    mobile(a,"Session",403)
+    mobile(a,"Sales",403)
     blocked=section(1).inner_text()
     template("Basic",{"products.Add":True})
     assert blocked==section(1).inner_text()
@@ -280,6 +325,8 @@ def managed_test(browser, page, base, out):
         assert expiry()==int(expected.timestamp())
         route(a,"/SOSR/Index")
     submit(1,"Unblock")
+    mobile(a,"Session")
+    mobile(a,"Sales")
     route(a,"/SOSR/Index",200)
     route(a,"/SOSR/Create")
     route(b,"/POPR/Index",200)

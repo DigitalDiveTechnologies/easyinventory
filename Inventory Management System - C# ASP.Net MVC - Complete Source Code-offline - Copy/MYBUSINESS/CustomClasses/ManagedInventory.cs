@@ -329,6 +329,18 @@ namespace MYBUSINESS.CustomClasses
             if (policy == null || !policy.Active) return false;
             context.Items[Key] = policy;
             if (controller == "UserManagement" && action == "Workspace") return true;
+            // Native mobile reads use the same tenant and exact license ceilings.
+            if (controller == "InventoryMobile")
+            {
+                switch (action)
+                {
+                    case "SessionInfo": return true;
+                    case "Products": return policy.Has("products.View");
+                    case "Stock": return policy.Has("stock.View");
+                    case "Sales": return policy.Has("sales.View");
+                    default: return false;
+                }
+            }
             var feature = Feature.Catalog.SingleOrDefault(f => f.Controller == controller);
             if (feature == null) return false;
             string grant;

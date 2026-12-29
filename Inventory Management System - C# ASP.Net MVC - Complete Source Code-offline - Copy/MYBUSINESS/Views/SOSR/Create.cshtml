@@ -68,7 +68,10 @@
         }*@
                         @*<input type="text" autocomplete="off" class="form-control" name="Customer.Name" id="customer" value="@(custName)" placeholder="Type customer name" data-toggle="tooltip" data-placement="top" title="Type customer name">*@
                         <input type="text" autocomplete="off" class="form-control" name="Customer.Name" id="customer" value="" placeholder="Type customer name" data-toggle="tooltip" data-placement="top" title="Type customer name">
-                        <font size="1">Or <a id="OpenNewCustForm" href="#">Add New Customer</a></font>
+                        @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("customers.Add"))
+                        {
+                            <font size="1">Or <a id="OpenNewCustForm" href="#">Add New Customer</a></font>
+                        }
                     </div>
 
                     <div class="col-sm-6">
@@ -81,6 +84,42 @@
 
             </div>
 
+
+            @if (!String.Equals(Convert.ToString((object)ViewBag.IsReturn), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                <section id="posQuickAdd" class="panel panel-default" aria-labelledby="posQuickTitle">
+                    <div class="panel-body">
+                        <h3 id="posQuickTitle" class="inv-order-step">Quick POS checkout</h3>
+                        <p class="help-block">Scan a barcode and press Enter, or search and select a product. Each add uses the unit below; quantities and prices remain editable in the order.</p>
+                        <div class="row">
+                            <div class="form-group col-sm-6">
+                                <label for="posSearch">Barcode or product search</label>
+                                <input id="posSearch" class="form-control" type="search" autocomplete="off" placeholder="Scan barcode, ID or name" />
+                            </div>
+                            <div class="form-group col-sm-6">
+                                <label for="posResults">Matching products</label>
+                                <select id="posResults" class="form-control" aria-describedby="posResultCount"><option value="">Select a product</option></select>
+                                <small id="posResultCount" class="help-block" aria-live="polite"></small>
+                            </div>
+                            <div class="form-group col-sm-4">
+                                <label for="posUnit">Unit per add</label>
+                                <select id="posUnit" class="form-control">
+                                    <option value="false" selected>1 piece</option>
+                                    <option value="true">1 pack</option>
+                                </select>
+                            </div>
+                            <div class="form-group col-sm-8">
+                                <label for="posAddProduct">Cart actions</label>
+                                <div>
+                                    <button type="button" id="posAddProduct" class="btn btn-primary">Add selected product</button>
+                                    <button type="button" id="posReview" class="btn btn-default">Review payment</button>
+                                </div>
+                            </div>
+                        </div>
+                        <p id="posNotice" class="help-block" role="status" aria-live="polite" style="margin-bottom:0;"></p>
+                    </div>
+                </section>
+            }
 
             <h3 class="inv-order-step">Items</h3>
 
@@ -422,21 +461,16 @@
     //var products = [['Ciplet', '10', '60'], ['Gaviscon', '85', '12'], ['Surficol', '110', '8']];
     //alert(products);
     @{
-        var carton = 0; //= (d.Stock / d.PerPack);
-        var piece = 0;
+        var invCulture = System.Globalization.CultureInfo.InvariantCulture;
         foreach (var d in Model.Products)
         {
-            carton = (int)(d.Stock / d.PerPack);
-            piece = (int)(d.Stock % d.PerPack);
-            if (piece == 0)
-            {
-                @:products.push(["@d.Id", "@d.Name", "@d.SalePrice", "@carton", "@d.PerPack", "@d.Stock", "@d.SupplierId"]);
-            }
-            else
-            {
-                @:products.push(["@d.Id", "@d.Name", "@d.SalePrice", "@carton,@piece", "@d.PerPack", "@d.Stock", "@d.SupplierId"]);
-            }
-
+            var stock = d.Stock.GetValueOrDefault();
+            var packSize = d.PerPack.GetValueOrDefault();
+            var carton = packSize > 0 ? Math.Truncate(stock / packSize) : 0;
+            var piece = packSize > 0 ? stock % packSize : stock;
+            var stockDisplay = piece == 0 ? carton.ToString(invCulture) : carton.ToString(invCulture) + "," + piece.ToString(invCulture);
+            var encodedName = System.Web.HttpUtility.HtmlEncode(d.Name ?? "");
+            @:products.push(["@d.Id", @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(encodedName, true)), "@d.SalePrice.ToString(invCulture)", "@stockDisplay", "@packSize", "@stock.ToString(invCulture)", "@d.SupplierId", @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(d.BarCode ?? "", true)), @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(d.Name ?? "", true))]);
         }
      }
 
@@ -523,3 +557,134 @@
 
 
 <script src="~/Content/custom/orderRules.js"></script>
+
+<script>
+    // POS is an alternate input method for the same MVC order form. It does
+    // not submit a transaction itself or assume that the snapshot is current.
+    (function ($) {
+        $(function () {
+            if (!$('#posQuickAdd').length) return;
+            var catalog = window.products || [];
+            var maxResults = 60;
+            var $search = $('#posSearch'), $results = $('#posResults');
+            function normalize(value) { return String(value == null ? '' : value).trim().toLowerCase(); }
+            function label(product) { return product[8] || product[1]; }
+            function findById(id) {
+                return catalog.filter(function (product) { return String(product[0]) === String(id); })[0];
+            }
+            function notify(message, error) {
+                $('#posNotice').text(message).toggleClass('text-danger', !!error);
+            }
+            function matches(product, q) {
+                return normalize(label(product)).indexOf(q) !== -1 ||
+                    normalize(product[7]).indexOf(q) !== -1 ||
+                    normalize(product[0]).indexOf(q) !== -1;
+            }
+            function renderResults() {
+                var q = normalize($search.val());
+                var found = catalog.filter(function (product) { return matches(product, q); });
+                $results.empty().append($('<option>').val('').text('Select a product'));
+                found.slice(0, maxResults).forEach(function (product) {
+                    var description = label(product) + ' · ID ' + product[0] +
+                        (product[7] ? ' · ' + product[7] : '') + ' · Stock ' + product[5] + ' pieces';
+                    $results.append($('<option>').val(product[0]).text(description));
+                });
+                $('#posResultCount').text(found.length > maxResults ?
+                    'Showing ' + maxResults + ' of ' + found.length + ' products. Refine the search.' :
+                    found.length + ' matching product(s).');
+                if (found.length === 1) $results.val(String(found[0][0]));
+            }
+            function field($row, prefix) { return $row.find('[id^="' + prefix + '"]'); }
+            function add(product) {
+                if (!product) { notify('Choose a product first.', true); return; }
+                var packSize = Number(product[4]), stock = Number(product[5]);
+                var unit = $('#posUnit').val(), addedPieces = unit === 'true' ? packSize : 1;
+                var price = Number(product[2]);
+                if (!Number.isSafeInteger(packSize) || packSize < 1 ||
+                    !Number.isFinite(stock) || !Number.isFinite(price) || price < 0) {
+                    notify('This product has invalid stock, price or pack size. Correct its product record first.', true);
+                    return;
+                }
+                var productId = String(product[0]), requested = 0, invalid = false;
+                var $matching = null, $empty = null;
+                $('#selectedProducts tbody tr').each(function () {
+                    var $row = $(this), id = field($row, 'idn').val();
+                    var qty = field($row, 'quantity').val(), rowPrice = field($row, 'salePrice').val();
+                    if (!id && !field($row, 'name').val() && !qty && !rowPrice && !$empty) {
+                        $empty = $row;
+                    }
+                    if (String(id) !== productId) return;
+                    var rowQty = Number(qty), rowUnit = field($row, 'isPack').val();
+                    var rowPackSize = Number(field($row, 'perPack').val());
+                    if (!Number.isSafeInteger(rowQty) || rowQty < 1 || rowPackSize !== packSize) {
+                        invalid = true;
+                        return;
+                    }
+                    requested += rowQty * (rowUnit === 'true' ? packSize : 1);
+                    // Do not alter a manually discounted/changed price or mix units.
+                    if (!$matching && rowUnit === unit && String(rowPrice == null ? '' : rowPrice).trim() !== '' &&
+                        Number(rowPrice) === price) $matching = $row;
+                });
+                if (invalid || !Number.isSafeInteger(requested)) {
+                    notify('Correct the existing quantity for this product before adding more.', true);
+                    return;
+                }
+                if (requested + addedPieces > stock) {
+                    notify(label(product) + ': only ' + Math.max(0, stock - requested) +
+                        ' additional piece(s) available in the displayed stock.', true);
+                    return;
+                }
+                if ($matching) {
+                    var increased = Number(field($matching, 'quantity').val()) + 1;
+                    if (increased > 2147483647) {
+                        notify('Quantity limit reached.', true);
+                        return;
+                    }
+                    field($matching, 'quantity').val(increased);
+                } else {
+                    var $row = $empty;
+                    if (!$row) {
+                        $('#addNewRow').trigger('click');
+                        $row = $('#selectedProducts tbody tr').last();
+                        if (!$row.length || field($row, 'idn').val()) {
+                            notify('Could not add a row. Use New Row and choose the item manually.', true);
+                            return;
+                        }
+                    }
+                    field($row, 'name').val(label(product));
+                    field($row, 'idn').val(productId);
+                    field($row, 'salePrice').val(product[2]);
+                    field($row, 'quantity').val(1);
+                    field($row, 'isPack').val(unit);
+                    field($row, 'perPack').val(packSize);
+                }
+                if (window.update_itemTotal) window.update_itemTotal();
+                notify('Added ' + label(product) + ' · ' + (unit === 'true' ? '1 pack' : '1 piece') + '.');
+                $search.val('').focus();
+                renderResults();
+            }
+            $search.on('input', renderResults).on('keydown', function (event) {
+                if (event.key !== 'Enter' && event.keyCode !== 13) return;
+                event.preventDefault(); // barcode scanner terminator must never submit the order
+                var q = normalize($search.val());
+                if (!q) { notify('Enter a barcode or search term first.', true); return; }
+                var exact = catalog.filter(function (product) {
+                    return normalize(product[7]) !== '' && normalize(product[7]) === q;
+                });
+                if (exact.length === 1) { add(exact[0]); return; }
+                if (exact.length > 1) {
+                    notify('Multiple products share this barcode. Select the correct product.', true);
+                    return;
+                }
+                notify('No exact barcode match. Select a product from the results.', true);
+            });
+            $('#posAddProduct').on('click', function () { add(findById($results.val())); });
+            $('#posReview').on('click', function () {
+                if (window.update_itemTotal) window.update_itemTotal();
+                $('#paid').focus();
+                document.getElementById('grandTotal').scrollIntoView({ block: 'start', behavior: 'auto' });
+            });
+            renderResults();
+        });
+    }(jQuery));
+</script>

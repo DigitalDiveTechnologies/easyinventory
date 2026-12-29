@@ -1,214 +1,103 @@
-﻿@model IEnumerable<MYBUSINESS.Models.Product>
+@model IEnumerable<MYBUSINESS.Models.Product>
 @{
-    /**/
-
-    double TotalSalePrice = 0;
-    double TotalPurchasePrice = 0;
-
-    int TotalStock = 0;
-    int carton = 0;
-    int piece = 0;
-    <div id="NewData">
-        <section class="content">
-            <div class="row">
-                <div class="col-xs-12">
-                    <div class="box">
-                        @*<div class="box-header">
-                                <h3 class="box-title">Hover Data Table</h3>
-                            </div>*@
-                        <!-- /.box-header -->
-                        <div class="box-body">
-                            <table class="table table-hover cell-border" id="ProductIndex">
-                                <thead>
-                                    <tr>
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.Id)
-                                        </th>
-                                        <th>
-                                            @Html.DisplayName("Supplier")
-                                        </th>
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.Name)
-                                        </th>
-
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.PurchasePrice)
-                                        </th>
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.SalePrice)
-                                        </th>
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.Stock)
-                                        </th>
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.PerPack)
-                                        </th>
-
-
-
-                                        <th>
-                                            Total Purchase Price
-                                        </th>
-                                        <th>
-                                            Total Sale Price
-                                        </th>
-
-                                        <th>
-                                            @Html.DisplayNameFor(model => model.Saleable)
-                                        </th>
-                                        <th></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var item in Model)
-                                    {
-                                        <tr>
-                                            <td class="ProductIdForSearch">
-                                                @Html.DisplayFor(modelItem => item.Id)
-                                            </td>
-                                            <td>
-                                                @Html.DisplayFor(modelItem => item.Supplier.Name)
-                                            </td>
-
-                                            <td class="ProductNameForSearch">
-                                                @*@Html.DisplayFor(modelItem => item.Name)*@
-                                                @*<a href="#" data-toggle="tooltip" data-placement="top" title="Search this product in sales"> @Html.DisplayFor(modelItem => item.Name)</a>*@
-
-                                                @*@Html.ActionLink(item.Name, "Index","SOSR", new { id = item.Id },new {data-toggle="tooltip", data-placement="top", title="Search this product in sales" })*@
-
-                                                @*<a href="@Url.Action("PrintSO3","SOSR", new { id = item.Id })" data-toggle="tooltip" data-placement="top" title="View invoice"></a>*@
-
-
-                                                <ul class="nav navbar-nav">
-                                                    <li class="dropdown">
-                                                        @*<a href="/Products/Index">@item.Name <b class="caret"></b></a>*@
-                                                        @item.Name <b class="caret"></b>
-                                                        <ul id="products-menu" class="dropdown-menu clearfix" role="menu">
-                                                            <li><a href="@Url.Action("SearchProduct", "SOSR", new { productId = item.Id })" data-toggle="tooltip" data-placement="top" title="Search this product in Sales">Search in Sales History</a></li>
-                                                            <li><a href="@Url.Action("SearchProduct", "POPR", new { productId = item.Id })" data-toggle="tooltip" data-placement="top" title="Search this product in Purchasess">Search in Purchases History</a></li>
-                                                            @*<li><a href="@Url.Action("PerMonthSale","SOSR", new { productId = item.Id })" data-toggle="tooltip" data-placement="top" title="Search this product in Per Month Sales">Per Month Sales</a></li>
-                                                                <li><a href="@Url.Action("PerMonthPurchase","POPR", new { productId = item.Id })" data-toggle="tooltip" data-placement="top" title="Search this product in Per Month Purchasess">Per Month Purchases</a></li>*@
-                                                        </ul>
-                                                    </li>
-                                                </ul>
-
-                                            </td>
-
-                                            <td>
-                                                @Html.DisplayFor(modelItem => item.PurchasePrice)
-
-                                            </td>
-                                            <td>
-                                                @Html.DisplayFor(modelItem => item.SalePrice)
-
-                                            </td>
-                                            <td>
-                                                @*@Html.DisplayFor(modelItem => item.Stock.Value.ToString("0"))*@
-
-                                                @{
-                                                    carton = (int)(item.Stock / item.PerPack);
-                                                    piece = (int)(item.Stock % item.PerPack);
-                                                    if (piece == 0)
-                                                    {
-                                                        @(carton)
-                                                    }
-                                                    else
-                                                    {
-                                                        @(carton + "," + piece)
-                                                    }
-                                                    TotalStock += (int)(item.Stock / item.PerPack);
-                                                }
-
-                                                @*@(((int)(item.Stock / item.PerPack)).ToString() + ", " + ((int)(item.Stock % item.PerPack)).ToString())*@
-                                                
-
-
-
-                                            </td>
-                                            <td>
-                                                @Html.DisplayFor(modelItem => item.PerPack)
-
-                                            </td>
-                                            <td>
-                                                @((item.PurchasePrice * item.Stock).Value.ToString("0.00"))
-                                                @{TotalPurchasePrice += (double)(item.PurchasePrice * item.Stock);}
-                                            </td>
-
-                                            <td>
-                                                    @((item.SalePrice * item.Stock ).Value.ToString("0.00"))
-                                                    @{TotalSalePrice += (double)(item.SalePrice * item.Stock);}
-                                            </td>
-
-
-                                            <td>
-                                                @Html.DisplayFor(modelItem => item.Saleable)
-                                            </td>
-                                            <td>
-                                                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Edit"))
-                            {
-                                @Html.ActionLink("Update", "Edit", new { id = item.Id })
-                            } @*|
-                                                <a href="@Url.Action("ProductWiseSale","SOSR", new { productId = item.Id })" data-toggle="tooltip" data-placement="top" title="Search this product">Product Wise Sale</a>*@
-
-                                                @*|
-                                                    @Html.ActionLink("Details", "Details", new { id=item.Id }) |
-                                                    @Html.ActionLink("Delete", "Delete", new { id=item.Id })*@
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                                <tfoot>
-                                    <tr style="font-weight:bold">
-                                        @*<td>Total</td>*@
-                                        <td>@Model.Count()</td>
-                                        <td></td>
-                                        <td></td>
-
-                                        <td></td>
-                                        <td></td>
-                                        <td>@TotalStock</td>
-
-                                        <td></td>
-
-
-                                        <td>@TotalPurchasePrice</td>
-                                        <td>@TotalSalePrice</td>
-
-                                        <td>Projected Profit</td>
-                                        <td>= @(TotalSalePrice - TotalPurchasePrice)</td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </div>
+    var rows = Model.ToList();
+    // Stock is already in individual units. Null is unknown, not zero.
+    decimal knownUnits = rows.Where(p => p.Stock.HasValue).Sum(p => p.Stock.Value);
+    int lowCount = rows.Count(p => p.Stock.HasValue && p.Stock.Value > 0 && p.ReOrder.HasValue && p.ReOrder.Value >= 0 && p.Stock.Value <= p.ReOrder.Value);
+    int outCount = rows.Count(p => p.Stock.HasValue && p.Stock.Value <= 0);
+    int unknownCount = rows.Count(p => !p.Stock.HasValue);
+    decimal costValue = rows.Where(p => p.Stock.HasValue).Sum(p => p.Stock.Value * p.PurchasePrice);
+    decimal saleValue = rows.Where(p => p.Stock.HasValue).Sum(p => p.Stock.Value * p.SalePrice);
 }
-<script type="text/javascript">
-    $(document).ready(function () {
-
-        //$('#SOSRIndex').DataTable({
-        //    fixedHeader: {
-        //        footer: true
-        //    }
-        //});
-        $('#ProductIndex').DataTable({
-            //fixedHeader: {
-            //    header: true,
-            //    footer: true
-            //},
-            "scrollY": "400px",
-            "scrollCollapse": true,
-            "paging": false,
-            "bInfo": false,
-            "order": [[0, "desc"]],
-            "searching": false
-
-        });
-
-
-    });
-
-</script>
+<div id="NewData">
+    <div class="row" aria-label="Catalog summary for matching products">
+        <div class="col-xs-6 col-md-3">
+            <div class="box"><div class="box-body"><strong>@rows.Count</strong><br />Matching products</div></div>
+        </div>
+        <div class="col-xs-6 col-md-3">
+            <div class="box"><div class="box-body"><strong>@knownUnits.ToString("0.##")</strong><br />Known units</div></div>
+        </div>
+        <div class="col-xs-6 col-md-3">
+            <div class="box"><div class="box-body"><strong>@lowCount</strong><br />Low stock</div></div>
+        </div>
+        <div class="col-xs-6 col-md-3">
+            <div class="box"><div class="box-body"><strong>@outCount</strong><br />Out of stock</div></div>
+        </div>
+    </div>
+    <div class="box">
+        <div class="box-header with-border">
+            <h3 class="box-title">Catalog results</h3>
+            <p class="help-block">Stock and threshold are individual units. @unknownCount product(s) have no recorded stock value. Low stock counts include items with positive stock at or below an explicitly configured threshold.</p>
+        </div>
+        <div class="box-body">
+            <div class="table-responsive">
+                <table class="table table-hover cell-border" id="ProductIndex">
+                    <thead>
+                        <tr>
+                            <th scope="col">ID</th>
+                            <th scope="col">Supplier</th>
+                            <th scope="col">Product</th>
+                            <th scope="col">Barcode</th>
+                            <th scope="col">Location / rack</th>
+                            <th scope="col">Purchase price</th>
+                            <th scope="col">Sale price</th>
+                            <th scope="col">Stock (units)</th>
+                            <th scope="col">Units per pack</th>
+                            <th scope="col">Reorder (units)</th>
+                            <th scope="col">Availability</th>
+                            <th scope="col">Total purchase price</th>
+                            <th scope="col">Total sale price</th>
+                            <th scope="col">Saleable</th>
+                            <th scope="col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in rows)
+                        {
+                            string status = !item.Stock.HasValue ? "Unknown" :
+                                item.Stock.Value <= 0 ? "Out of stock" :
+                                item.ReOrder.HasValue && item.ReOrder.Value >= 0 && item.Stock.Value <= item.ReOrder.Value ? "Low stock" : "Available";
+                            <tr>
+                                <td class="ProductIdForSearch">@item.Id</td>
+                                <td>@(item.Supplier == null ? "Unassigned" : item.Supplier.Name)</td>
+                                <td class="ProductNameForSearch">@Html.ActionLink(item.Name ?? "(Unnamed product)", "Details", new { id = item.Id })</td>
+                                <td>@(String.IsNullOrWhiteSpace(item.BarCode) ? "—" : item.BarCode)</td>
+                                <td>
+                                    @(item.Location == null ? "Unassigned" : item.Location.Name)
+                                    @if (!String.IsNullOrWhiteSpace(item.RackPosition))
+                                    {
+                                        <br /><small>@item.RackPosition</small>
+                                    }
+                                </td>
+                                <td>@item.PurchasePrice.ToString("0.00")</td>
+                                <td>@item.SalePrice.ToString("0.00")</td>
+                                <td>@(item.Stock.HasValue ? item.Stock.Value.ToString("0.##") : "—")</td>
+                                <td>@(item.PerPack.HasValue ? item.PerPack.Value.ToString() : "—")</td>
+                                <td>@(item.ReOrder.HasValue && item.ReOrder.Value >= 0 ? item.ReOrder.Value.ToString() : "—")</td>
+                                <td>@status</td>
+                                <td>@(item.Stock.HasValue ? (item.Stock.Value * item.PurchasePrice).ToString("0.00") : "—")</td>
+                                <td>@(item.Stock.HasValue ? (item.Stock.Value * item.SalePrice).ToString("0.00") : "—")</td>
+                                <td>@Html.DisplayFor(modelItem => item.Saleable)</td>
+                                <td>
+                                    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Edit"))
+                                    {
+                                        @Html.ActionLink("Update", "Edit", new { id = item.Id })<br />
+                                    }
+                                    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.View"))
+                                    {
+                                        <a href="@Url.Action("SearchProduct", "SOSR", new { productId = item.Id })">Sales history</a><br />
+                                    }
+                                    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.View"))
+                                    {
+                                        <a href="@Url.Action("SearchProduct", "POPR", new { productId = item.Id })">Purchase history</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="help-block">Known stock valuation for all matching products: purchase prices @costValue.ToString("0.00"); sale prices @saleValue.ToString("0.00"). These are estimates at current catalog prices, not realized profit.</p>
+        </div>
+    </div>
+</div>
