@@ -138,19 +138,22 @@ function Owner-Screenshot($managed=$false) {
     [IO.File]::WriteAllText((Join-Path $fixtureDir 'fixture.go'),$goCode)
     $main=@'
 package main
-import ("bytes"; "os"; "os/exec")
+import ("os"; "os/exec")
 func main() {
-    // The public test-only certificate stays in the temporary QA environment.
-    cmd := exec.Command("openssl", "pkcs12", "-export", "-out", os.Args[1], "-passout", "pass:")
-    cmd.Stdin = bytes.NewReader(append(LocalhostKey, LocalhostCert...))
-    if cmd.Run() != nil { os.Exit(1) }
+    // OpenSSL must be able to rewind the PEM input when reading both components.
+    path := os.Args[1] + ".pem"
+    if os.WriteFile(path, append(LocalhostKey, LocalhostCert...), 0600) != nil { panic("fixture staging") }
+    defer os.Remove(path)
+    cmd := exec.Command(os.Args[2], "pkcs12", "-export", "-in", path, "-out", os.Args[1], "-passout", "pass:")
+    cmd.Stderr = os.Stderr
+    if err := cmd.Run(); err != nil { panic(err) }
 }
 '@
     [IO.File]::WriteAllText((Join-Path $fixtureDir 'convert.go'),$main)
     $bundle=Join-Path $fixtureDir 'loopback.pfx'
-    & go run (Join-Path $fixtureDir 'fixture.go') (Join-Path $fixtureDir 'convert.go') $bundle
+    & go run (Join-Path $fixtureDir 'fixture.go') (Join-Path $fixtureDir 'convert.go') $bundle (Get-Command openssl.exe).Source
     if ($LASTEXITCODE) { throw 'Unable to load public test fixture' }
-    $cert=Import-PfxCertificate -FilePath $bundle -CertStoreLocation Cert:\LocalMachine\My
+    $cert=Import-PfxCertificate -FilePath $bundle -CertStoreLocation Cert:\LocalMachine\My -Password ([Security.SecureString]::new())
     Remove-Item $fixtureDir -Recurse -Force
     & netsh http add sslcert ipport=127.0.0.1:49391 "certhash=$($cert.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
     if ($LASTEXITCODE) { throw 'Could not bind the loopback test fixture' }
