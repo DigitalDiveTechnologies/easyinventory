@@ -59,7 +59,7 @@ function Write-LabConfig($fixture) {
   }
   $config.Save($configPath)
 }
-function Owner-Screenshot($managed=$false) {
+function Owner-Screenshot($managed=$false,$invalid='') {
   Write-LabConfig $fixtures[0]
   $ownerPass=[Guid]::NewGuid().ToString('N')
   $salt=[byte[]]::new(32)
@@ -89,15 +89,22 @@ function Owner-Screenshot($managed=$false) {
       $guid=SQL $f.Db "SELECT service_broker_guid FROM sys.databases WHERE database_id=DB_ID()"
       $node=$cfg.CreateElement('add')
       $node.SetAttribute('key','Inventory.Enrollment.'+$f.Id)
-      $node.SetAttribute('value',$guid.ToString())
+      $node.SetAttribute('value',$guid.ToString()) # the marker belongs to this catalog only
       $null=$cfg.configuration.appSettings.AppendChild($node)
     }
     $node=$cfg.CreateElement('add')
     $node.SetAttribute('key','Inventory.LicensingMode')
     $node.SetAttribute('value','Managed')
     $null=$cfg.configuration.appSettings.AppendChild($node)
+    if ($invalid -eq 'duplicate') {
+      $cfg.SelectSingleNode("//appSettings/add[@key='Inventory.Users.qa-license-02']").SetAttribute('value',$fixtures[0].Admin.ToUpperInvariant())
+    } elseif ($invalid -eq 'mismatch') {
+      $wrong=SQL $fixtures[2].Db "SELECT service_broker_guid FROM sys.databases WHERE database_id=DB_ID()"
+      $cfg.SelectSingleNode("//appSettings/add[@key='Inventory.Enrollment.qa-license-02']").SetAttribute('value',$wrong.ToString())
+    }
+    $env:QA_INVALID=$invalid
     $cfg.Save($configPath)
-    New-Item -Type Directory (Join-Path $appData 'ManagedInventory') | Out-Null
+    New-Item -Type Directory -Force (Join-Path $appData 'ManagedInventory') | Out-Null
     $env:QA_A=$fixtures[0].Password
     $env:QA_B=$fixtures[1].Password
   }
@@ -164,6 +171,7 @@ func main() {
     $serverStdErr=Join-Path $env:RUNNER_TEMP 'owner-iis-error.txt'
     $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/siteid:31','/systray:false','/trace:error') -PassThru -RedirectStandardOutput $serverStdOut -RedirectStandardError $serverStdErr
     $env:QA_OWNER=$ownerPass
+    if (!$managed) { $env:QA_INVALID='' }
     $mode=if ($managed) {'managed'} else {'owner'}
     python $captureScript $mode (Join-Path $captures ($mode+'.png'))
     if ($LASTEXITCODE) {
@@ -286,6 +294,12 @@ msbuild $project[0].FullName `
   $probe.Blocked=$true
   if ($probe.Active) { throw 'Block must override expiry' }
   Write-Output 'Policy expiry and block checks PASS'
+  foreach ($invalid in 'duplicate','mismatch') {
+    Owner-Screenshot $true $invalid
+    foreach ($f in $fixtures) {
+      SQL $f.Db "IF EXISTS(SELECT 1 FROM dbo.Employee) OR EXISTS(SELECT 1 FROM dbo.InventoryEnrollment WHERE Revision<>0) THROW 51000,'Rejected enrollment wrote data',1"
+    }
+  }
   Owner-Screenshot $true
   foreach ($f in $fixtures[0..1]) {
     SQL $f.Db "IF (SELECT COUNT(*) FROM dbo.Employee)<>1 OR NOT EXISTS(SELECT 1 FROM dbo.Employee WHERE Login='$($f.Admin)' AND Password='!managed-v1' AND IsActive=1 AND EmployeeTypeId=1 AND RightId=1) THROW 51000,'Wrong employee',1"

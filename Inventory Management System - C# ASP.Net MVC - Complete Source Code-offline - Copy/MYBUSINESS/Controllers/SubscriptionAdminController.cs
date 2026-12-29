@@ -78,6 +78,7 @@ namespace MYBUSINESS.Controllers
                     config.RegistryPublicKey, DateTimeOffset.UtcNow);
                 return View(registry);
             }
+            catch (ConfigurationErrorsException) { return Unavailable(); }
             catch (System.Data.SqlClient.SqlException) { return Unavailable(); }
             catch (InvalidOperationException) { return Unavailable(); }
             catch (CryptographicException) { return Unavailable(); }
@@ -101,6 +102,7 @@ namespace MYBUSINESS.Controllers
                     Request.Form.GetValues("grant"), config.Username);
                 return RedirectToAction("Index");
             }
+            catch (ConfigurationErrorsException) { return Unavailable(); }
             catch (System.Data.SqlClient.SqlException) { return Unavailable(); }
             catch (InvalidOperationException) { return Unavailable(); }
             catch (CryptographicException) { return Unavailable(); }
@@ -116,23 +118,24 @@ namespace MYBUSINESS.Controllers
             var config = Configuration();
             if (!ManagedInventory.Enabled || config == null) return HttpNotFound();
             if (!HasOwnerCookie(config)) return RedirectToAction("Login");
-            int revision, duration;
-            if (!Int32.TryParse(Request.Form["revision"], out revision) ||
-                !ManagedInventory.DirectoryMap().Values.Contains(Request.Form["customer"]))
-                return new HttpStatusCodeResult(400);
-            var id = Request.Form["customer"];
-            bool onboarding = TenantEnrollment.Enabled(id) && revision == 0;
-            if (onboarding && Request.Form["operation"] != "CreateAdmin") return new HttpStatusCodeResult(400);
-            if (!onboarding && Request.Form["operation"] == "CreateAdmin") return new HttpStatusCodeResult(409);
-            Int32.TryParse(Request.Form["amount"], out duration);
             try
             {
+                int revision, duration;
+                if (!Int32.TryParse(Request.Form["revision"], out revision) ||
+                    !ManagedInventory.DirectoryMap().Values.Contains(Request.Form["customer"]))
+                    return new HttpStatusCodeResult(400);
+                var id = Request.Form["customer"];
+                bool onboarding = TenantEnrollment.Enabled(id) && revision == 0;
+                if (onboarding && Request.Form["operation"] != "CreateAdmin") return new HttpStatusCodeResult(400);
+                if (!onboarding && Request.Form["operation"] == "CreateAdmin") return new HttpStatusCodeResult(409);
+                Int32.TryParse(Request.Form["amount"], out duration);
                 TempData["Result"] = ManagedInventory.Apply(Request.Form["customer"], revision,
                     onboarding ? "Issue" : Request.Form["operation"], Request.Form.GetValues("grant"), duration,
                     Request.Form["unit"], config.Username, Request.Form["snapshot"], Request.Form["admin"],
                     Request.Unvalidated.Form["newPassword"], Request.Unvalidated.Form["confirmation"]);
                 return RedirectToAction("Index");
             }
+            catch (ConfigurationErrorsException) { return Unavailable(); }
             catch (System.Data.SqlClient.SqlException) { return Unavailable(); }
             catch (InvalidOperationException) { return Unavailable(); }
             catch (CryptographicException) { return Unavailable(); }

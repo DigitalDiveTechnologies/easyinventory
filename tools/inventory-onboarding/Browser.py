@@ -36,6 +36,11 @@ def capture(mode, name, password, out):
         with page.expect_navigation(wait_until="load",timeout=30000):
             page.locator('button[type="submit"], input[type="submit"]').first.click()
         if mode=="managed":
+            import os
+            if os.environ.get("QA_INVALID"):
+                assert "License status unavailable" in page.locator("body").inner_text()
+                print("Fail-closed directory check PASS:",os.environ["QA_INVALID"])
+                return
             managed_test(browser,page,base,Path(out))
             return
         if mode in ("owner","managed"):
@@ -118,7 +123,8 @@ def managed_test(browser, page, base, out):
                 box.locator(f'input[name={field}]').fill(os.environ["QA_A" if n==1 else "QA_B"])
         if n==2 and op=="CreateAdmin":
             assert "3 selected" in box.locator("output").inner_text()
-            page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True)
+            page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True,
+                            mask=[box.locator('input[type=password]')])
         submit(n,op)
     # The first valid request fails inside a disposable SQL trigger after the insert.
     endpoint=base+"/SubscriptionAdmin/Manage"
