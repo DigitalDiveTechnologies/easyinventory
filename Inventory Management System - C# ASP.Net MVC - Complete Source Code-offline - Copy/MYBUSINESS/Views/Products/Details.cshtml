@@ -1,59 +1,43 @@
-﻿@model MYBUSINESS.Models.Product
-
+@model MYBUSINESS.Models.Product
 @{
-    ViewBag.Title = "Details";
+    ViewBag.Title = "Product details";
     Layout = "~/Views/Shared/_Layout.cshtml";
+    var status = !Model.Stock.HasValue ? "Unknown" :
+        Model.Stock.Value <= 0 ? "Out of stock" :
+        Model.ReOrder.HasValue && Model.ReOrder.Value >= 0 && Model.Stock.Value <= Model.ReOrder.Value ? "Low stock" : "Available";
 }
-
-<h2>Details</h2>
-
-<div>
-    <h4>Product</h4>
-    <hr />
-    <dl class="dl-horizontal">
-        <dt>
-            @Html.DisplayNameFor(model => model.Name)
-        </dt>
-
-        <dd>
-            @Html.DisplayFor(model => model.Name)
-        </dd>
-
-        <dt>
-            @Html.DisplayNameFor(model => model.PurchasePrice)
-        </dt>
-
-        <dd>
-            @Html.DisplayFor(model => model.PurchasePrice)
-        </dd>
-
-        <dt>
-            @Html.DisplayNameFor(model => model.SalePrice)
-        </dt>
-
-        <dd>
-            @Html.DisplayFor(model => model.SalePrice)
-        </dd>
-
-        <dt>
-            @Html.DisplayNameFor(model => model.Stock)
-        </dt>
-
-        <dd>
-            @Html.DisplayFor(model => model.Stock)
-        </dd>
-
-        <dt>
-            @Html.DisplayNameFor(model => model.Saleable)
-        </dt>
-
-        <dd>
-            @Html.DisplayFor(model => model.Saleable)
-        </dd>
-
-    </dl>
+<div class="content-wrapper inv-form-page">
+    <section class="content">
+        <div class="box inv-form-card">
+            <header class="box-header inv-form-head">
+                <p class="inv-form-kicker">Product catalog · #@Model.Id</p>
+                <h1>@Model.Name</h1>
+                <p class="inv-form-help">Catalog, inventory availability and optional product notes.</p>
+            </header>
+            <div class="box-body inv-form-grid">
+                <div><strong>Supplier</strong><p>@(Model.Supplier == null ? "Unassigned" : Model.Supplier.Name)</p></div>
+                <div><strong>Barcode</strong><p>@(String.IsNullOrWhiteSpace(Model.BarCode) ? "Not set" : Model.BarCode)</p></div>
+                <div><strong>Purchase price</strong><p>@Model.PurchasePrice.ToString("0.00")</p></div>
+                <div><strong>Sale price</strong><p>@Model.SalePrice.ToString("0.00")</p></div>
+                <div><strong>On-hand units</strong><p>@(Model.Stock.HasValue ? Model.Stock.Value.ToString("0.##") : "Unknown")</p></div>
+                <div><strong>Availability</strong><p>@status</p></div>
+                <div><strong>Units per pack</strong><p>@(Model.PerPack.HasValue ? Model.PerPack.Value.ToString() : "Not set")</p></div>
+                <div><strong>Reorder threshold (units)</strong><p>@(Model.ReOrder.HasValue && Model.ReOrder.Value >= 0 ? Model.ReOrder.Value.ToString() : "Not configured")</p></div>
+                <div><strong>Location</strong><p>@(Model.Location == null ? "Unassigned" : Model.Location.Name)</p></div>
+                <div><strong>Rack / shelf</strong><p>@(String.IsNullOrWhiteSpace(Model.RackPosition) ? "Not set" : Model.RackPosition)</p></div>
+                <div><strong>Saleable</strong><p>@(Model.Saleable ? "Yes" : "No")</p></div>
+                <div class="inv-form-wide">
+                    <strong>Product notes / optional fragrance details</strong>
+                    <p style="white-space:pre-wrap;overflow-wrap:anywhere">@(String.IsNullOrWhiteSpace(Model.Remarks) ? "No notes added." : Model.Remarks)</p>
+                </div>
+            </div>
+            <div class="box-footer inv-form-actions">
+                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Edit"))
+                {
+                    @Html.ActionLink("Edit product", "Edit", new { id = Model.Id }, new { @class = "btn btn-primary" })
+                }
+                @Html.ActionLink("Back to catalog", "Index", null, new { @class = "btn btn-default" })
+            </div>
+        </div>
+    </section>
 </div>
-<p>
-    @Html.ActionLink("Edit", "Edit", new { id = Model.Id }) |
-    @Html.ActionLink("Back to List", "Index")
-</p>

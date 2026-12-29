@@ -86,6 +86,47 @@ with sync_playwright() as api:
             assert query('SELECT TOP 1 PaymentAmount FROM Payment ORDER BY Id DESC') == [(paid,)]
         print('PASS saved',table,returned,'stock',stock,'balance',balance,'paid',paid)
 
+    # Optional real IIS + disposable SQL regression block for tools/order-review/check.py,
+    # inside the with sync_playwright() body, after helper definitions and before existing mutations.
+    # The test seeds only one temporary barcode in the isolated QA SQL database and never submits an order.
+    old_barcode = query("SELECT BarCode FROM dbo.Product WHERE Id=1")[0][0]
+    barcode = "QA-POS-000001"
+    try:
+        db.cursor().execute("UPDATE dbo.Product SET BarCode=? WHERE Id=1", barcode)
+        before_pos = snapshot()
+        visit('/SOSR/Create?IsReturn=false')
+        assert page.locator('#posQuickAdd').is_visible()
+        choose('#customer','River')
+        def scan_pos(value):
+            page.fill('#posSearch',value)
+            page.press('#posSearch','Enter')
+        scan_pos(barcode)
+        assert page.input_value('#idn0') == '1'
+        assert page.input_value('#isPack0') == 'false'
+        assert amount('quantity0') == 1 and amount('total') == 15
+        fill('paid',10)
+        page.fill('#posSearch','DEMO')
+        page.select_option('#posResults','1')
+        page.click('#posAddProduct')
+        assert page.locator('#selectedProducts tbody tr').count() == 1
+        assert amount('quantity0') == 2 and amount('total') == 30 and amount('paid') == 10
+        for i in range(4):
+            scan_pos(barcode)
+        assert amount('quantity0') == 5 and 'only 0 additional' in page.locator('#posNotice').inner_text()
+        assert amount('paid') == 10
+        scan_pos('QA-UNKNOWN')
+        assert amount('quantity0') == 5
+        assert 'No exact barcode' in page.locator('#posNotice').inner_text()
+        page.click('#posReview')
+        assert page.locator('#paid').evaluate("el => el === document.activeElement")
+        assert snapshot() == before_pos, 'POS preview must not mutate SQL'
+        visit('/SOSR/Create?IsReturn=true')
+        assert page.locator('#posQuickAdd').count() == 0
+        print('PASS POS exact barcode, search-and-click, quantity merge, oversell rejection, paid preservation, review and no implicit submit')
+    finally:
+        db.cursor().execute("UPDATE dbo.Product SET BarCode=? WHERE Id=1", old_barcode)
+
+
     for sale in (True,False):
         order(sale,qty=2 if sale else 3)
         fill('discount',5)

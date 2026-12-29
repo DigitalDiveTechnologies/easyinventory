@@ -1,124 +1,136 @@
-﻿@model IEnumerable<MYBUSINESS.Models.Product>
-
-    @{
+@model IEnumerable<MYBUSINESS.Models.Product>
+@{
     ViewBag.Title = "Products";
-    //Layout = "~/Views/Shared/_Layout.cshtml";
-    }
+}
 
+<link href="@Url.Content("~/Content/custom/downloads/jquery-ui-1.12.1.custom/jquery-ui.min.css")" rel="stylesheet" type="text/css" />
+<script src="~/Content/custom/downloads/jquery-ui-1.12.1.custom/jquery-ui.min.js"></script>
+<link href="~/Content/custom/downloads/datatables.min.css" rel="stylesheet" />
+<script src="~/Content/custom/downloads/datatables.min.js"></script>
 
-    <link href="@Url.Content("~/Content/custom/downloads/jquery-ui-1.12.1.custom/jquery-ui.min.css")" rel="stylesheet" type="text/css" />
-    @*<link href="@Url.Content("~/Content/custom/downloads/jquery-ui.min.css")" rel="stylesheet" type="text/css" />*@
-    <script src="~/Content/custom/downloads/jquery-ui-1.12.1.custom/jquery-ui.min.js"></script>
-
-
-    @*<link href="@Url.Content("~/Content/custom/custom.css")" rel="stylesheet" type="text/css" />*@
-    <script src="~/Content/custom/supplierPOPR.js"></script>
-    @*<link rel="stylesheet" href="//cdn.datatables.net/1.10.19/css/jquery.dataTables.min.css">
-    <script src="//cdn.datatables.net/1.10.19/js/jquery.dataTables.min.js"></script>*@
-    <link href="~/Content/custom/downloads/datatables.min.css" rel="stylesheet" />
-    <script src="~/Content/custom/downloads/datatables.min.js"></script>
-    <script src="~/Content/custom/downloads/jquery.mcautocomplete.js"></script>
-    <center><h2>Products</h2></center>
-
-    @*<p>
-        @Html.ActionLink("Create New Product", "Create")
-    </p>*@
-
-    <div class="col-sm-12">
-        @*<button type="submit" id="CreateSO" class="btn btn-info add-new"><i class="fa fa-plus"></i>Save & Print</button>*@
-    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Add"))
-    {
-        <a href="/Products/Create" id="createProduct" class="btn btn-info "><i class=""></i> New Product</a>
-    } |
-    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
-    {
-        <a href="/SOSR/Create?IsReturn=false" id="createSOSR" class=""><i class=""></i> New Sale</a>
-    } |
-    @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Add"))
-    {
-        <a href="/POPR/Create?IsReturn=false" id="createPOPR" class=""><i class=""></i> New Purchase</a>
-    }
-    </div>
-
-    <form name="registration_form_Product" id='registration_form_Product' class="form-inline">
-        <center>
-            <div class="row">
-                <input type="hidden" name="SupplierId" id="idnSupplier" value="" />
-                @*@Html.Label("Supplier Name", htmlAttributes: new { @class = "control-label col-md-2" })*@
-
-                @*@Html.Editor("custName", new { htmlAttributes = new { @class = "form-control", @placeholder = "Enter supplier name" } })*@
-                <input type="text" autocomplete="off" class="form-control" name="Supplier.Name" id="supplier" value="" placeholder="Search by supplier" data-toggle="tooltip" data-placement="top" title="Search by supplier">
-
-                <input type="button" value="Go" id="btnSearch" class="btn btn-info add-new" />
-
-                @*<input type="date" value="Search" id="btnSearch1" class="form-control " />*@
-
-            </div>
-        </center>
-    </form>
-
-    @{Html.RenderPartial("_SelectedProducts", Model); }
-
-    <script type="text/javascript">
-        @foreach(var d in ViewBag.Suppliers)
-        {
-            @*@: products.push(["@d.Name", "@d.PurchasePrice", "@d.Stock"]);*@
-                @: suppliers.push(["@d.Id", "@d.Name", "@d.Address", "@d.Balance"]);
-        }
-
-        OnTypeSupplierName('#supplier');
-        $(function () { // will trigger when the document is ready
-            //var date = $('.datepicker').datepicker({ dateFormat: 'dd-mm-yy' }).val();
-            $('.datepicker').datepicker({
-                dateFormat: 'dd-M-yy',
-                showOn: "both"//,
-                //buttonImageOnly: true,
-                //buttonImage: "http://jqueryui.com/resources/demos/datepicker/images/calendar.gif",
-
-                //buttonText: "Select date"
-            });
-
-        });
-
-        $(document).ready(function () {
-
-            $('#btnSearch').click(function () {
-                var suppId = $('#idnSupplier').val();
-                //alert(suppId);
-
-                if ($('#supplier').val().trim() != "" && $('#idnSupplier').val() == "") {
-                    alert('Supplier not selected. Please select supplier from list');
-                    return false;
+<div class="content-wrapper">
+    <section class="content-header">
+        <h2>Product catalog</h2>
+        <p>Search inventory, barcode, product notes and reorder alerts in individual units.</p>
+    </section>
+    <section class="content">
+        <div class="box">
+            <div class="box-header with-border">
+                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("products.Add"))
+                {
+                    <a href="@Url.Action("Create", "Products")" id="createProduct" class="btn btn-primary">New product</a>
                 }
+                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("sales.Add"))
+                {
+                    <a href="@Url.Action("Create", "SOSR", new { IsReturn = false })" id="createSOSR" class="btn btn-default">New sale</a>
+                }
+                @if (MYBUSINESS.CustomClasses.ManagedInventory.Can("purchases.Add"))
+                {
+                    <a href="@Url.Action("Create", "POPR", new { IsReturn = false })" id="createPOPR" class="btn btn-default">New purchase</a>
+                }
+            </div>
+            <div class="box-body">
+                <form name="registration_form_Product" id="registration_form_Product" action="@Url.Action("SearchData", "Products")" method="get">
+                    <div class="row">
+                        <div class="form-group col-sm-6 col-md-3">
+                            <label for="q">Catalog search</label>
+                            <input type="search" id="q" name="q" maxlength="200" class="form-control" placeholder="Name, ID, barcode, notes" />
+                        </div>
+                        <div class="form-group col-sm-6 col-md-3">
+                            <input type="hidden" name="suppId" id="idnSupplier" value="" />
+                            <label for="supplier">Supplier</label>
+                            <input type="text" autocomplete="off" class="form-control" id="supplier" value="" placeholder="Search by supplier" />
+                        </div>
+                        <div class="form-group col-sm-6 col-md-3">
+                            <label for="locationId">Location</label>
+                            @Html.DropDownList("locationId", (IEnumerable<SelectListItem>)ViewBag.Locations, "All locations", new { @class = "form-control" })
+                        </div>
+                        <div class="form-group col-sm-6 col-md-3">
+                            <label for="stockStatus">Availability</label>
+                            <select id="stockStatus" name="stockStatus" class="form-control">
+                                <option value="">All statuses</option>
+                                <option value="low">Low stock</option>
+                                <option value="out">Out of stock</option>
+                                <option value="available">Available</option>
+                                <option value="unknown">Stock unknown</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button type="submit" id="btnSearch" class="btn btn-primary">Search</button>
+                    <button type="button" id="resetCatalogSearch" class="btn btn-default">Reset</button>
+                    <span id="catalogFilterStatus" role="status" aria-live="polite"></span>
+                </form>
+            </div>
+        </div>
+        @{ Html.RenderPartial("_SelectedProducts", Model); }
+    </section>
+</div>
 
-
-                //if ($('#idnSupplier').val() == "") {
-                //    alert('Supplier not selected. Please select supplier from list');
-                //    return false;
-
-                //}
-
-
-                //$('#loading-image').show();
-                $.ajax({
-                    url: "@Url.Action("SearchData", "Products")",
-                    data: { 'suppId': suppId },
-                    type: "GET",
-                    cache: false,
-                    success: function (data) {
-                        //alert(data);
-                        $("#NewData").html(data);
-
-                        //$("#hdnOrigComments").val($('#txtComments').val());
-                        //$('#lblCommentsNotification').text(savingStatus);
-                    },
-                    error: function (xhr, ajaxOptions, thrownError) {
-                        //$('#lblCommentsNotification').text("Error encountered while saving the comments.");
-                        alert('Data provided was not valid');
-                    }
-                });
-            });
-
-
+<script>
+    $(function () {
+        var suppliers = [
+        @foreach (var supplier in (IEnumerable<SelectListItem>)ViewBag.Suppliers)
+        {
+            <text>{ label: @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(supplier.Text ?? "", true)),
+                    id: @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(supplier.Value, true)) },</text>
+        }
+        ];
+        $('#supplier').autocomplete({
+            source: suppliers,
+            select: function(event, ui) {
+                $('#idnSupplier').val(ui.item.id);
+            }
+        }).on('input', function () {
+            $('#idnSupplier').val('');
         });
-    </script>
+
+        function initCatalogTable() {
+            if ($.fn.DataTable && $('#ProductIndex').length) {
+                $('#ProductIndex').DataTable({
+                    order: [[0, 'desc']], searching: false, paging: true, pageLength: 25,
+                    autoWidth: false
+                });
+            }
+        }
+        initCatalogTable();
+
+        $('#registration_form_Product').on('submit', function (event) {
+            event.preventDefault();
+            if ($('#supplier').val().trim() && !$('#idnSupplier').val()) {
+                $('#catalogFilterStatus').text('Select a supplier from the list or leave supplier blank.');
+                $('#supplier').focus();
+                return;
+            }
+            $('#btnSearch, #resetCatalogSearch').prop('disabled', true);
+            $('#catalogFilterStatus').text('Searching…');
+            $.ajax({
+                url: this.action,
+                data: $(this).serialize(),
+                type: 'GET',
+                cache: false
+            }).done(function (data) {
+                // Reject a redirected login/document rather than insert it into the page.
+                var candidate = $('<div>').append($.parseHTML(data, document, false)).children('#NewData');
+                if (candidate.length !== 1) {
+                    $('#catalogFilterStatus').text('Search unavailable. Reload and sign in again if needed.');
+                    return;
+                }
+                if ($.fn.DataTable && $.fn.DataTable.isDataTable('#ProductIndex')) {
+                    $('#ProductIndex').DataTable().destroy();
+                }
+                $('#NewData').replaceWith(candidate);
+                initCatalogTable();
+                $('#catalogFilterStatus').text('Results updated.');
+            }).fail(function () {
+                $('#catalogFilterStatus').text('Unable to search. Check your filters or access and try again.');
+            }).always(function () {
+                $('#btnSearch, #resetCatalogSearch').prop('disabled', false);
+            });
+        });
+        $('#resetCatalogSearch').on('click', function () {
+            $('#registration_form_Product')[0].reset();
+            $('#idnSupplier').val('');
+            $('#registration_form_Product').trigger('submit');
+        });
+    });
+</script>

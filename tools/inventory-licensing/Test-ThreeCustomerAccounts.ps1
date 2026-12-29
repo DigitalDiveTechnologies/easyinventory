@@ -301,6 +301,10 @@ Designation varchar(50), Probation tinyint, RegistrationDate datetime, Casual nu
 Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate datetime, bizId varchar(50))
 '@
     Create-EmptyModelTables $f.Db
+    # Per-tenant synthetic catalog row. Same product key, different name and stock.
+    SQL $f.Db "INSERT dbo.Supplier (Id,Name,Balance) VALUES (91,'QA Mobile Supplier',0)"
+    $qaStock=if ($f.Id -eq 'qa-license-01') { 17 } else { 29 }
+    SQL $f.Db "INSERT dbo.Product (Id,Name,PurchasePrice,SalePrice,Stock,PerPack,totalPiece,Saleable,SupplierId,BarCode,ReOrder) VALUES (91,'QA Mobile $($f.Id)',2,4,$qaStock,1,0,1,91,'QA-MOBILE',3)"
     $f.Password=[Guid]::NewGuid().ToString('N').Substring(0,20)
     SQL $f.Db 'INSERT dbo.Employee (Id, FirstName,LastName,Login,Password,EmployeeTypeId,RightId,DepartmentId,IsActive) VALUES (1,''QA'',''Admin'',@login,@encoded,1,1,1,1)' $f.Admin (Encode-QAPassword $f.Password)
   }

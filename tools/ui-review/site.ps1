@@ -152,4 +152,6 @@ Set-Target $f $f.Id
   try {
     python tools/ui-review/check.py $f.Admin $f.Password
     if ($LASTEXITCODE) { throw 'Browser checks failed' }
+    python tools/retail-review/catalog_check.py $f.Admin $f.Password
+    if ($LASTEXITCODE) { throw 'Catalog integration checks failed' }
   } finally { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }

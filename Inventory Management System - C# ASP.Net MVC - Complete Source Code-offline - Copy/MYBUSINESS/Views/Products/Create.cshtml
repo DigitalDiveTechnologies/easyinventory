@@ -12,8 +12,8 @@
 
 
 @*<link href="@Url.Content("~/Content/custom/custom.css")" rel="stylesheet" type="text/css" />*@
-<script src="~/Content/custom/supplierPOPR.js"></script>
-<script src="~/Content/custom/downloads/jquery.mcautocomplete.js"></script>
+
+
 <!-- Content Wrapper. Contains page content -->
 <div class="content-wrapper inv-form-page">
     <section class="content">
@@ -43,13 +43,13 @@
                                 </div>
 
 
-                                <input type="hidden" name="SupplierId" id="idnSupplier" value="" />
+                                @Html.HiddenFor(model => model.SupplierId, new { id = "idnSupplier" })
 
                                 <div class="form-group">
                                     @Html.Label("Supplier Name", new { @class = "control-label" })
 
 
-                                    <input type="text" autocomplete="off" class="form-control" name="ProductSuppName" id="supplier" value="" placeholder="Type supplier name" data-toggle="tooltip" data-placement="top" title="Type supplier name">
+                                    @Html.TextBox("ProductSuppName", (string)ViewBag.SuppName, new { id = "supplier", @class = "form-control", autocomplete = "off", placeholder = "Type supplier name" })
                                     @Html.ValidationMessageFor(model => model.SupplierId, "", new { @class = "text-danger" })
 
                                 </div>
@@ -80,10 +80,11 @@
 
                                 </div>
                                 <div class="form-group">
-                                    @Html.LabelFor(model => model.Stock, htmlAttributes: new { @class = "control-label" })
+                                    <label for="stock" class="control-label">Opening stock (packs)</label>
 
-                                    @Html.EditorFor(model => model.Stock, new { htmlAttributes = new { @class = "form-control", @id = "stock",@readonly = "readonly" } })
+                                    @Html.TextBoxFor(model => model.Stock, new { @class = "form-control", id = "stock", type = "number", min = "0", step = "0.01" })
                                     @Html.ValidationMessageFor(model => model.Stock, "", new { @class = "text-danger" })
+                                    <small class="help-block">Opening packs are converted to individual units once. Leave blank or zero to receive stock through purchases.</small>
 
                                 </div>
                                 <div class="form-group">
@@ -111,6 +112,36 @@
 
                                 </div>
 
+
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.BarCode, "Barcode", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextBoxFor(model => model.BarCode, new { @class = "form-control", maxlength = "100", autocomplete = "off", placeholder = "Optional scan code" })
+                                    @Html.ValidationMessageFor(model => model.BarCode, "", new { @class = "text-danger" })
+                                </div>
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.RackPosition, "Rack / shelf", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextBoxFor(model => model.RackPosition, new { @class = "form-control", maxlength = "100", placeholder = "Optional shelf or bin" })
+                                    @Html.ValidationMessageFor(model => model.RackPosition, "", new { @class = "text-danger" })
+                                </div>
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.LocationId, "Location", htmlAttributes: new { @class = "control-label" })
+                                    @Html.DropDownListFor(model => model.LocationId, (IEnumerable<SelectListItem>)ViewBag.Locations, "Unassigned", new { @class = "form-control" })
+                                    @Html.ValidationMessageFor(model => model.LocationId, "", new { @class = "text-danger" })
+                                    <small class="help-block">Catalog location only; it does not transfer inventory or split stock between stores.</small>
+                                </div>
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.ReOrder, "Reorder threshold (units)", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextBoxFor(model => model.ReOrder, new { @class = "form-control", type = "number", min = "0", step = "1", placeholder = "Optional" })
+                                    @Html.ValidationMessageFor(model => model.ReOrder, "", new { @class = "text-danger" })
+                                    <small class="help-block">Low stock is on-hand units at or below this threshold. Leave blank to disable the threshold for this product.</small>
+                                </div>
+                                <div class="form-group inv-form-wide">
+                                    @Html.LabelFor(model => model.Remarks, "Product notes / optional fragrance details", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextAreaFor(model => model.Remarks, new { @class = "form-control", rows = "4", maxlength = "1000", placeholder = "Optional: brand, scent family, concentration, bottle size, batch or other details" })
+                                    @Html.ValidationMessageFor(model => model.Remarks, "", new { @class = "text-danger" })
+                                    <small class="help-block">Searchable catalog notes. Batch expiry, tester stock and fragrance-specific analytics are not calculated from these notes.</small>
+                                </div>
+
                             </div>
 
                             <div class="box-footer inv-form-actions">
@@ -129,34 +160,29 @@
 
 
 
+
 <script>
-     @foreach(var d in ViewBag.Suppliers)
+    $(function () {
+        var suppliers = [
+        @foreach (var supplier in (IEnumerable<SelectListItem>)ViewBag.Suppliers)
         {
-            @*@: products.push(["@d.Name", "@d.PurchasePrice", "@d.Stock"]);*@
-            @: suppliers.push(["@d.Id", "@d.Name", "@d.Address", "@d.Balance"]);
+            <text>{ label: @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(supplier.Text ?? "", true)),
+                    id: @Html.Raw(System.Web.HttpUtility.JavaScriptStringEncode(supplier.Value, true)) },</text>
         }
-    OnTypeSupplierName('#supplier');
-
-    $("#CreateProduct").click(function () {
-
-        var wentRight = 1;
-        var InvalidproductName;
-        var idx = 0;
-
-        if ($('#idnSupplier').val() == "") {
-            alert('Supplier not selected. Please select supplier from list');
-            return false;
-
-        }
-
+        ];
+        $('#supplier').autocomplete({
+            source: suppliers,
+            select: function(event, ui) {
+                $('#idnSupplier').val(ui.item.id);
+            }
+        }).on('input', function () {
+            $('#idnSupplier').val('');
+        });
+        $('#CreateProduct').closest('form').on('submit', function (event) {
+            if (!$('#idnSupplier').val() || $('#idnSupplier').val() === '0') {
+                event.preventDefault();
+                alert('Select a supplier from the list.');
+            }
+        });
     });
-
-    //$('#packing,#perPack').keyup(function () {
-    //    $("#stock").val($("#packing").val() * $("#perPack").val())
-    //});
-
-
 </script>
-@*@section Scripts {
-        @Scripts.Render("~/bundles/jqueryval")
-    }*@

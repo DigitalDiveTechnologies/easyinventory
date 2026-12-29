@@ -69,10 +69,10 @@
 
                                 </div>
                                 <div class="form-group">
-                                    @Html.LabelFor(model => model.Stock, htmlAttributes: new { @class = "control-label" })
+                                    <label for="stock" class="control-label">On-hand units</label>
 
-                                    @Html.EditorFor(model => model.Stock, new { htmlAttributes = new { @class = "form-control", @id = "stock", @readonly = "readonly" } })
-                                    @Html.ValidationMessageFor(model => model.Stock, "", new { @class = "text-danger" })
+                                    @Html.TextBox("StockDisplay", Model.Stock.HasValue ? Model.Stock.Value.ToString("0.##") : "Unknown", new { @class = "form-control", id = "stock", @readonly = "readonly" })
+                                    <small class="help-block">Stock is maintained by inventory transactions, not catalog edits.</small>
 
                                 </div>
                                 <div class="form-group">
@@ -92,6 +92,36 @@
 
                                 </div>
 
+
+
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.BarCode, "Barcode", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextBoxFor(model => model.BarCode, new { @class = "form-control", maxlength = "100", autocomplete = "off", placeholder = "Optional scan code" })
+                                    @Html.ValidationMessageFor(model => model.BarCode, "", new { @class = "text-danger" })
+                                </div>
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.RackPosition, "Rack / shelf", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextBoxFor(model => model.RackPosition, new { @class = "form-control", maxlength = "100", placeholder = "Optional shelf or bin" })
+                                    @Html.ValidationMessageFor(model => model.RackPosition, "", new { @class = "text-danger" })
+                                </div>
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.LocationId, "Location", htmlAttributes: new { @class = "control-label" })
+                                    @Html.DropDownListFor(model => model.LocationId, (IEnumerable<SelectListItem>)ViewBag.Locations, "Unassigned", new { @class = "form-control" })
+                                    @Html.ValidationMessageFor(model => model.LocationId, "", new { @class = "text-danger" })
+                                    <small class="help-block">Catalog location only; it does not transfer inventory or split stock between stores.</small>
+                                </div>
+                                <div class="form-group">
+                                    @Html.LabelFor(model => model.ReOrder, "Reorder threshold (units)", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextBoxFor(model => model.ReOrder, new { @class = "form-control", type = "number", min = "0", step = "1", placeholder = "Optional" })
+                                    @Html.ValidationMessageFor(model => model.ReOrder, "", new { @class = "text-danger" })
+                                    <small class="help-block">Low stock is on-hand units at or below this threshold. Leave blank to disable the threshold for this product.</small>
+                                </div>
+                                <div class="form-group inv-form-wide">
+                                    @Html.LabelFor(model => model.Remarks, "Product notes / optional fragrance details", htmlAttributes: new { @class = "control-label" })
+                                    @Html.TextAreaFor(model => model.Remarks, new { @class = "form-control", rows = "4", maxlength = "1000", placeholder = "Optional: brand, scent family, concentration, bottle size, batch or other details" })
+                                    @Html.ValidationMessageFor(model => model.Remarks, "", new { @class = "text-danger" })
+                                    <small class="help-block">Searchable catalog notes. Batch expiry, tester stock and fragrance-specific analytics are not calculated from these notes.</small>
+                                </div>
 
                             </div>
 
