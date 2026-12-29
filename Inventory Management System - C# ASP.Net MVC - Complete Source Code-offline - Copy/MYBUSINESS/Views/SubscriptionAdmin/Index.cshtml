@@ -30,6 +30,7 @@
     <main>
     @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
         <h1>Customer subscriptions</h1>
+        <p class="notice" role="note"><strong>Legacy registry · dates only.</strong> Adding or renewing a signed record does not create a login or activate customer access. To create an admin with a one-month license, use Managed onboarding for an operator-prepared customer.</p>
         @using (Html.BeginForm("Logout", "SubscriptionAdmin", FormMethod.Post))
         {
             @Html.AntiForgeryToken()

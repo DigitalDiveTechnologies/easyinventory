@@ -237,6 +237,7 @@
     <Compile Include="Controllers\HomeController.cs" />
     <Compile Include="Controllers\InventoryMobileController.cs" />
     <Compile Include="CustomClasses\ManagedInventory.cs" />
+    <Compile Include="CustomClasses\TenantEnrollment.cs" />
     <Content Include="Views\SubscriptionAdmin\Managed.cshtml" />
     <Content Include="Views\UserManagement\Workspace.cshtml" />
     <Compile Include="Controllers\SubscriptionAdminController.cs" />
