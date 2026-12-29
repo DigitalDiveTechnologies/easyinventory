@@ -294,8 +294,19 @@ msbuild $project[0].FullName `
   $probe.Blocked=$true
   if ($probe.Active) { throw 'Block must override expiry' }
   Write-Output 'Policy expiry and block checks PASS'
-  foreach ($invalid in 'duplicate','mismatch') {
+  foreach ($invalid in 'duplicate','mismatch','existing','unprepared') {
+    $policyPath=Join-Path $appData 'ManagedInventory/policy-qa-license-01.bin'
+    if ($invalid -eq 'existing') {
+      New-Item -Type Directory -Force (Split-Path $policyPath) | Out-Null
+      Set-Content -LiteralPath $policyPath -Value 'unreadable history'
+    }
+    $first=$fixtures[0]
+    if ($invalid -eq 'unprepared') { SQL $first.Db 'DELETE FROM dbo.InventoryEnrollment' }
     Owner-Screenshot $true $invalid
+    if ($invalid -eq 'existing') { Remove-Item -LiteralPath $policyPath }
+    if ($invalid -eq 'unprepared') {
+      SQL $first.Db "INSERT dbo.InventoryEnrollment (Slot,TenantId,AdminLogin,AdminType,AdminRight,DepartmentId) VALUES (1,'$($first.Id)','$($first.Admin)',1,1,1)"
+    }
     foreach ($f in $fixtures) {
       SQL $f.Db "IF EXISTS(SELECT 1 FROM dbo.Employee) OR EXISTS(SELECT 1 FROM dbo.InventoryEnrollment WHERE Revision<>0) THROW 51000,'Rejected enrollment wrote data',1"
     }

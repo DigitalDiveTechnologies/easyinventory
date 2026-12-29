@@ -239,7 +239,13 @@ namespace MYBUSINESS.CustomClasses
             string path = PathFor(id);
             if (TenantEnrollment.Enabled(id))
             {
-                if (File.Exists(path)) throw new InvalidOperationException("Existing license cannot be enrolled.");
+                // Only a genuinely absent file permits enrollment. File.Exists also hides access failures.
+                try
+                {
+                    File.GetAttributes(path);
+                    throw new InvalidOperationException("Existing license cannot be enrolled.");
+                }
+                catch (FileNotFoundException) { }
                 var payload = TenantEnrollment.Read(id);
                 return payload == null ? new List<Policy>() : DecodeHistory(id, payload);
             }

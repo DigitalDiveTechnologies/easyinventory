@@ -33,6 +33,8 @@ namespace MYBUSINESS.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult Login(string Login, string Password)
         {
+            bool managed = ManagedInventory.Enabled;
+            if (managed) Session.Clear();
             if (string.IsNullOrWhiteSpace(Login) || string.IsNullOrWhiteSpace(Password))
             {
                 ViewBag.Error = "Login and password are required.";
@@ -40,10 +42,8 @@ namespace MYBUSINESS.Controllers
             }
 
             string id = null;
-            bool managed = ManagedInventory.Enabled;
             if (managed)
             {
-                Session.Clear();
                 if (!ManagedInventory.DirectoryMap().TryGetValue(Login, out id))
                     return InvalidLogin();
             }

@@ -29,6 +29,8 @@ def capture(mode, name, password, out):
         if mode in ("owner", "managed"):
             check_reload(page)
             theme_pair(page, mode+"-login-full-ui")
+        if mode=="managed":
+            owner_token=page.locator('input[name=__RequestVerificationToken]').first.input_value()
         user_field="username" if mode in ("owner","managed") else "Login"
         pass_field="password" if mode in ("owner","managed") else "Password"
         page.locator(f'input[name="{user_field}"]').fill(name)
@@ -39,6 +41,13 @@ def capture(mode, name, password, out):
             import os
             if os.environ.get("QA_INVALID"):
                 assert "License status unavailable" in page.locator("body").inner_text()
+                if os.environ["QA_INVALID"] in ("existing","unprepared"):
+                    token="__RequestVerificationToken"
+                    rejected=page.request.post(base+"/SubscriptionAdmin/Manage",form={
+                        token:owner_token,"operation":"CreateAdmin","revision":"0","customer":"qa-license-01",
+                        "admin":"qa-admin-01","grant":"sales.View","newPassword":os.environ["QA_A"],
+                        "confirmation":os.environ["QA_A"]},max_redirects=0)
+                    assert rejected.status==503,rejected.status
                 print("Fail-closed directory check PASS:",os.environ["QA_INVALID"])
                 return
             managed_test(browser,page,base,Path(out))
@@ -46,10 +55,33 @@ def capture(mode, name, password, out):
         if mode in ("owner","managed"):
             assert page.get_by_role("heading",name="Customer subscriptions").is_visible()
             import os
-            assert page.locator('input[type=file]').count()==0
-            assert "read-only" in page.locator("body").inner_text()
-            assert page.request.post(base+"/SubscriptionAdmin/Record",form={
-                "__RequestVerificationToken":page.locator('input[name=__RequestVerificationToken]').first.input_value()}).status==404
+            form=page.locator('form[action$="/Record"]')
+            assert form.locator('input[type=file]').is_visible()
+            assert "Managed onboarding" in page.locator('[role=note]').inner_text()
+            assert form.locator('[name=operation] option').all_text_contents()==["Add customer","Renew customer"]
+            assert form.locator('[name=months] option').all_text_contents()==["1","2","3","6","12"]
+            record=base+"/SubscriptionAdmin/Record"
+            fields={"operation":"add","customer":"qa-license-01","months":"1"}
+            assert page.request.post(record,form=fields,max_redirects=0).status>=400
+            guest=browser.new_context(ignore_https_errors=True).new_page()
+            guest.goto(base+path)
+            token="__RequestVerificationToken"
+            denied=guest.request.post(record,form={**fields,token:guest.locator('input[name='+token+']').first.input_value()})
+            assert denied.url.endswith(path)
+            fields[token]=form.locator('input[name='+token+']').input_value()
+            missing=page.request.post(record,form=fields)
+            assert missing.status==200 and "Choose a signed file" in missing.text()
+            for operation in ("add","renew"):
+                form.locator('[name=operation]').select_option(operation)
+                form.locator('[name=customer]').fill(fields["customer"])
+                form.locator('[name=license]').set_input_files({"name":"invalid.txt","mimeType":"text/plain","buffer":b"invalid"})
+                with page.expect_navigation():
+                    form.locator('button').click()
+                assert page.locator('[role=status]').is_visible()
+                assert page.locator('.cards strong').all_inner_texts()==["0"]*4
+                assert "No verified customer" in page.locator('body').inner_text()
+            assert not list((Path(os.environ["QA_CONFIG"]).parent/"InventorySubscriptions").glob("*.txt"))
+            print("Legacy form, authorization, CSRF and rejected Add/Renew uploads PASS")
         else:
             assert "/UserManagement/Login" not in page.url
             assert "Summary" in page.title(), (page.title(),page.locator("body").inner_text()[:220])
@@ -77,7 +109,7 @@ def capture(mode, name, password, out):
                     assert page.locator(".error").is_visible()
                 else:
                     assert page.locator(".card.primary strong").inner_text()=="0"
-            print("Read-only legacy registry and owner handover passed")
+            print("Legacy registry and owner handover passed")
 
 def managed_test(browser, page, base, out):
     import os, calendar, datetime as dt
@@ -166,7 +198,9 @@ def managed_test(browser, page, base, out):
         with p.expect_navigation():
             p.locator('button[type=submit],input[type=submit]').first.click()
         return p
-    assert "Login" in login(1,os.environ["QA_B"]).url
+    failed=login(1,os.environ["QA_B"])
+    assert "Login" in failed.url
+    assert failed.request.get(base+"/UserManagement/Workspace").status==403
     route_owner=page.request.get(base+"/SOSR/Index")
     assert route_owner.status==403,route_owner.status
     a,b=login(1,os.environ["QA_A"]),login(2,os.environ["QA_B"])

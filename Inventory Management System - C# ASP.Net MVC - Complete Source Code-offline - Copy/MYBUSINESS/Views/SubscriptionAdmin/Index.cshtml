@@ -30,6 +30,7 @@
     <main>
     @Html.Partial("~/Views/Shared/_ThemeControl.cshtml")
         <h1>Customer subscriptions</h1>
+        <p class="notice" role="note"><strong>Legacy registry · dates only.</strong> Adding or renewing a signed record does not create a login or activate customer access. To create an admin with a one-month license, use Managed onboarding for an operator-prepared customer.</p>
         @using (Html.BeginForm("Logout", "SubscriptionAdmin", FormMethod.Post))
         {
             @Html.AntiForgeryToken()
@@ -71,9 +72,23 @@
             }
         </section>
         <section class="tablebox entry">
-            <h2>Need to create an admin?</h2>
-            <p>This signed-file registry is read-only. It cannot create logins or activate service.</p>
-            <p>Ask your operator to prepare a dedicated customer database and reserve a login in Managed mode. After setup, sign in here and choose Create admin and issue one month.</p>
+            <h2>Record a signed license</h2>
+            <p>Sign offline. For renewals, select the months added to the existing term. Upload only the signed license, never a key.</p>
+            <p class="muted">Registry only. To activate or renew service, install the matching file separately in the customer's application. Expiry is exclusive.</p>
+            @using (Html.BeginForm("Record", "SubscriptionAdmin", FormMethod.Post, new { enctype = "multipart/form-data" }))
+            {
+                @Html.AntiForgeryToken()
+                <label>Action<select name="operation"><option value="add">Add customer</option><option value="renew">Renew customer</option></select></label>
+                <label>Exact customer ID<input name="customer" maxlength="64" required /></label>
+                <label>Calendar months<select name="months">
+                    @foreach (var months in new[] { 1, 2, 3, 6, 12 })
+                    {
+                        <option value="@months">@months</option>
+                    }
+                </select></label>
+                <label>Signed file (8 KB max)<input type="file" name="license" required /></label>
+                <button type="submit">Verify and record</button>
+            }
         </section>
     </main>
 </body>
