@@ -1,6 +1,6 @@
 import 'package:digital_dive_inventory_mobile/inventory_api.dart';
 import 'package:digital_dive_inventory_mobile/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'inventory_api_test.dart' show FixtureTransport, fixtureJson, successfulLogin;

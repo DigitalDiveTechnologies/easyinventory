@@ -23,7 +23,7 @@ independent databases, demo users, seeded products or authentication stacks.
 
 ## Build and test
 
-Use Flutter 3.29+ with its bundled Dart SDK and a configured Android SDK.
+Use Flutter 3.47+ (CI pins 3.50.4) with its bundled Dart SDK and a configured Android SDK.
 For iOS use a Mac with Xcode. The three supplied archives did not contain
 platform project shells. Generate Android/iOS platform files with the SDK
 rather than copying outdated Gradle/Xcode scaffolding:
