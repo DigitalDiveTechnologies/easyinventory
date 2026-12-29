@@ -8,7 +8,7 @@ def capture(mode, name, password, out):
         browser=p.chromium.launch(channel="msedge", headless=True)
         context=browser.new_context(viewport={"width":1440,"height":990},ignore_https_errors=(mode in ("owner","managed")))
         page=context.new_page()
-        base="https://localhost:49391" if mode in ("owner","managed") else "http://localhost:48744"
+        base="https://127.0.0.1:49391" if mode in ("owner","managed") else "http://localhost:48744"
         path="/SubscriptionAdmin/Login" if mode in ("owner","managed") else "/UserManagement/Login"
         last_error=''
         for _ in range(15):

@@ -117,24 +117,44 @@ function Owner-Screenshot($managed=$false) {
   $ap=$server.CreateElement('application'); $ap.SetAttribute('path','/'); $ap.SetAttribute('applicationPool','InventoryQAPool'); $null=$site.AppendChild($ap)
   $vdir=$server.CreateElement('virtualDirectory'); $vdir.SetAttribute('path','/'); $vdir.SetAttribute('physicalPath',$app); $null=$ap.AppendChild($vdir)
   $bindings=$server.CreateElement('bindings'); $null=$site.AppendChild($bindings)
-  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','*:49391:localhost'); $null=$bindings.AppendChild($binding)
+  $binding=$server.CreateElement('binding'); $binding.SetAttribute('protocol','https'); $binding.SetAttribute('bindingInformation','127.0.0.1:49391:127.0.0.1'); $null=$bindings.AppendChild($binding)
   $null=$sites.AppendChild($site)
   $hostFile=Join-Path $env:RUNNER_TEMP 'inventory-qa-host.config'
   $server.Save($hostFile)
   $cert=$null; $installed=$false; $ownerProcess=$null
   try {
-    # Use the runner's installed IIS Express loopback certificate. Never mint one.
-    $available=@(Get-ChildItem Cert:\LocalMachine\My -ErrorAction SilentlyContinue | Where-Object {
-      $_.HasPrivateKey -and $_.Subject -eq 'CN=localhost'
-    } | Sort-Object NotAfter -Descending)
-    Write-Output ("Installed local TLS candidates: "+$available.Count)
-    foreach ($candidateCert in $available) {
-      $store=$candidateCert.PSParentPath.Split('\')[-1]
-      $result=& netsh http add sslcert ipport=0.0.0.0:49391 "certhash=$($candidateCert.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' "certstorename=$store"
-      if (!$LASTEXITCODE) { $installed=$true; break }
-      Write-Output ($result | Where-Object { $_ -match 'Error|specified|session' })
+    # The hosted IIS Express binding is orphaned on some images (HTTP.sys 1312).
+    # Reuse the Go distribution's public loopback TEST fixture only on a disposable runner.
+    # No certificates or keys are minted. Never add it to a trust store.
+    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:QA_HOST -ne 'github-hosted') {
+        throw 'This harness is only for disposable GitHub-hosted runners.'
     }
-    if (!$installed) { throw 'No usable preinstalled localhost binding' }
+    $fixtureDir=Join-Path $env:RUNNER_TEMP 'loopback-fixture'
+    New-Item -ItemType Directory -Force $fixtureDir | Out-Null
+    $goRoot=go env GOROOT
+    $testSource=Join-Path $goRoot 'src/net/http/internal/testcert/testcert.go'
+    if (!(Test-Path $testSource)) { throw 'Go HTTP loopback fixture missing' }
+    $goCode=(Get-Content -Raw $testSource).Replace('package testcert','package main')
+    [IO.File]::WriteAllText((Join-Path $fixtureDir 'fixture.go'),$goCode)
+    $main=@'
+package main
+import ("bytes"; "os"; "os/exec")
+func main() {
+    // The public test-only certificate stays in the temporary QA environment.
+    cmd := exec.Command("openssl", "pkcs12", "-export", "-out", os.Args[1], "-passout", "pass:")
+    cmd.Stdin = bytes.NewReader(append(LocalhostKey, LocalhostCert...))
+    if cmd.Run() != nil { os.Exit(1) }
+}
+'@
+    [IO.File]::WriteAllText((Join-Path $fixtureDir 'convert.go'),$main)
+    $bundle=Join-Path $fixtureDir 'loopback.pfx'
+    & go run (Join-Path $fixtureDir 'fixture.go') (Join-Path $fixtureDir 'convert.go') $bundle
+    if ($LASTEXITCODE) { throw 'Unable to load public test fixture' }
+    $cert=Import-PfxCertificate -FilePath $bundle -CertStoreLocation Cert:\LocalMachine\My
+    Remove-Item $fixtureDir -Recurse -Force
+    & netsh http add sslcert ipport=127.0.0.1:49391 "certhash=$($cert.Thumbprint)" 'appid={ec9361a2-9a8a-45db-b193-40f272b3046e}' certstorename=MY | Out-Null
+    if ($LASTEXITCODE) { throw 'Could not bind the loopback test fixture' }
+    $installed=$true
     $serverStdOut=Join-Path $env:RUNNER_TEMP 'owner-iis-output.txt'
     $serverStdErr=Join-Path $env:RUNNER_TEMP 'owner-iis-error.txt'
     $ownerProcess=Start-Process -FilePath $iis -ArgumentList @("/config:`"$hostFile`"",'/siteid:31','/systray:false','/trace:error') -PassThru -RedirectStandardOutput $serverStdOut -RedirectStandardError $serverStdErr
@@ -147,7 +167,8 @@ function Owner-Screenshot($managed=$false) {
     }
   } finally {
     if ($ownerProcess -and -not $ownerProcess.HasExited) { Stop-Process -Id $ownerProcess.Id -Force; $ownerProcess.WaitForExit() }
-    if ($installed) { & netsh http delete sslcert ipport=0.0.0.0:49391 | Out-Null }
+    if ($installed) { & netsh http delete sslcert ipport=127.0.0.1:49391 | Out-Null }
+    if ($cert) { Remove-Item ("Cert:\LocalMachine\My\"+$cert.Thumbprint) -DeleteKey -ErrorAction SilentlyContinue }
     Remove-Item $ownerConfig,$registryTarget -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
