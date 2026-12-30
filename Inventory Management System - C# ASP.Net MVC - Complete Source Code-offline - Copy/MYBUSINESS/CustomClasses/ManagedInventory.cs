@@ -152,6 +152,11 @@ namespace MYBUSINESS.CustomClasses
         public string Grants { get; set; }
         public string Package { get; set; }
         public string PackageGrants { get; set; }
+        // Only policies issued by invitation carry a grace period.
+        public string CredentialBinding { get; set; }
+        public int? GraceDays { get; set; }
+        public string Business { get; set; }
+        public string Contact { get; set; }
         public bool Blocked { get; set; }
         public long Expiry { get; set; }
         public long Changed { get; set; }
@@ -161,7 +166,26 @@ namespace MYBUSINESS.CustomClasses
         public DateTimeOffset End { get { return DateTimeOffset.FromUnixTimeSeconds(Expiry); } }
         [ScriptIgnore]
         public bool Active { get { return !Blocked && End > DateTimeOffset.UtcNow; } }
-        public bool Has(string grant) { return Grants.Split(',').Contains(grant); }
+        [ScriptIgnore]
+        public string State
+        {
+            get
+            {
+                if (Blocked) return "Suspended";
+                if (Active) return "Active";
+                if (!GraceDays.HasValue) return "Expired";
+                return End.AddDays(GraceDays.Value) > DateTimeOffset.UtcNow ? "Grace" : "Expired · read-only";
+            }
+        }
+        [ScriptIgnore]
+        public bool Access { get { return !Blocked && (GraceDays.HasValue || Active); } }
+        [ScriptIgnore]
+        public bool ReadOnly { get { return State == "Expired · read-only"; } }
+        public bool AllowsMethod(string method) { return Access && (!ReadOnly || method == "GET"); }
+        public bool Has(string grant)
+        {
+            return Access && (!ReadOnly || grant.EndsWith(".View", StringComparison.Ordinal)) && Grants.Split(',').Contains(grant);
+        }
     }
 
     public static class ManagedInventory
@@ -246,8 +270,11 @@ namespace MYBUSINESS.CustomClasses
                     throw new InvalidOperationException("Existing license cannot be enrolled.");
                 }
                 catch (FileNotFoundException) { }
-                var payload = TenantEnrollment.Read(id);
-                return payload == null ? new List<Policy>() : DecodeHistory(id, payload);
+                int revision;
+                var payload = TenantEnrollment.Read(id, out revision);
+                var policies = payload == null ? new List<Policy>() : DecodeHistory(id, payload);
+                if (policies.Count != revision) throw new InvalidDataException("Enrollment revision mismatch.");
+                return policies;
             }
             byte[] bytes;
             try
@@ -263,7 +290,7 @@ namespace MYBUSINESS.CustomClasses
         static List<Policy> DecodeHistory(string id, byte[] bytes)
         {
             var rows = new JavaScriptSerializer().Deserialize<List<Policy>>(Encoding.UTF8.GetString(bytes));
-            if (rows.Count == 0 || rows.Where((p,i) => p.Schema != 1 || p.Customer != id ||
+            if (rows.Count == 0 || rows.Where((p,i) => p.Schema != 1 || p.GraceDays < 0 || p.GraceDays > 30 || p.Customer != id ||
                 p.Revision != i + 1 || !Feature.Valid(p.Grants) || p.Expiry <= 0).Any())
                 throw new InvalidDataException("Invalid managed history.");
             return rows;
@@ -271,7 +298,7 @@ namespace MYBUSINESS.CustomClasses
 
         public static string Apply(string id, int revision, string operation, string[] grants,
             int amount, string unit, string actor, string snapshot = null,
-            string admin = null, string password = null, string confirmation = null)
+            string admin = null, Invitation invite = null)
         {
             string path = PathFor(id);
             using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
@@ -286,14 +313,13 @@ namespace MYBUSINESS.CustomClasses
                     if (admin != TenantEnrollment.ReservedLogin(id) ||
                         String.Equals(admin, actor, StringComparison.OrdinalIgnoreCase))
                         return "Check the reserved admin login. It must differ from the owner.";
-                    if (String.IsNullOrWhiteSpace(password) || password.Length < 14 || password.Length > 128 ||
-                        password != confirmation || String.Equals(password, admin, StringComparison.OrdinalIgnoreCase))
-                        return "Enter matching passwords of 14 to 128 characters.";
-                    amount = 1;
-                    unit = "months";
+                    if (invite == null || !invite.Valid()) return "Check business, contact email and grace days (0–30).";
                 }
                 var now = DateTimeOffset.UtcNow;
                 var next = new Policy { Schema = 1, Customer = id, Revision = revision + 1,
+                    Business = old == null ? null : old.Business, Contact = old == null ? null : old.Contact,
+                    CredentialBinding = old == null ? null : old.CredentialBinding,
+                    GraceDays = old == null ? null : old.GraceDays,
                     Package = old == null ? null : old.Package,
                     PackageGrants = old == null ? null : old.PackageGrants,
                     Actor = actor, Changed = now.ToUnixTimeSeconds(), Event = operation,
@@ -332,12 +358,22 @@ namespace MYBUSINESS.CustomClasses
                 else if (operation == "Unblock" && old.Blocked) next.Blocked = false;
                 else if (operation != "Permissions") return "Invalid operation for this license.";
 
-                if (enrolled && old == null) next.Event += " · created admin " + admin;
+                if (enrolled && old == null)
+                {
+                    invite.Plan = next;
+                    invite.Amount = amount;
+                    invite.Unit = unit;
+                    next.Business = invite.Business;
+                    next.Contact = invite.Contact;
+                    next.GraceDays = invite.Grace;
+                    TenantEnrollment.Invite(id, invite);
+                    return "Invitation recorded. Access starts after setup.";
+                }
                 history.Add(next);
                 var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(history));
                 if (enrolled)
                 {
-                    TenantEnrollment.Store(id, revision, bytes, password);
+                    TenantEnrollment.Store(id, revision, bytes, null, null, next);
                     return id + " · " + next.Event + " recorded. Effective on the next request.";
                 }
                 string temp = path + "." + Guid.NewGuid().ToString("N");
@@ -366,7 +402,8 @@ namespace MYBUSINESS.CustomClasses
             var id = SessionCustomer();
             if (id == null) return false;
             var policy = History(id).LastOrDefault();
-            if (policy == null || !policy.Active) return false;
+            if (policy == null || !policy.AllowsMethod(context.Request.HttpMethod)) return false;
+            if (TenantEnrollment.Enabled(id) && !TenantEnrollment.CurrentAdmin(id)) return false;
             context.Items[Key] = policy;
             if (controller == "UserManagement" && action == "Workspace") return true;
             // Native mobile reads use the same tenant and exact license ceilings.

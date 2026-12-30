@@ -16,6 +16,11 @@ $fixtures = @(
  @{ Id='qa-license-03'; Months=3; Admin='qa-admin-03'; Db='InventoryLicenseQA03' }
 )
 $process = $null
+$compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
+$worker=Join-Path $env:RUNNER_TEMP 'NoticeCheck.exe'
+& $compiler /nologo /target:exe /r:System.Configuration.dll /main:DispatchTests "/out:$worker" (Join-Path $PSScriptRoot 'Dispatch.cs') (Join-Path $PSScriptRoot 'DispatchTests.cs')
+if ($LASTEXITCODE) { throw 'Notice QA compile failed' }
+
 $sqlTool = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
 if (-not $sqlTool) {
   $sqlTool = Get-ChildItem (Join-Path $env:ProgramFiles "Microsoft SQL Server") -Recurse -File -Filter SqlLocalDB.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -23,7 +28,7 @@ if (-not $sqlTool) {
 if (-not $sqlTool) { throw 'SQL Server LocalDB CLI not installed' }
 $sqlExe = if ($sqlTool.Source) { $sqlTool.Source } else { $sqlTool.FullName }
 & $sqlExe create InventoryQATemp
-if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' }
+if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' } # Fail before opening a connection
 & $sqlExe start InventoryQATemp
 if ($LASTEXITCODE -ne 0) { throw 'Cannot start isolated LocalDB instance' }
 function SQL($db, $query, $login=$null, $cipher=$null) {
@@ -103,6 +108,16 @@ function Owner-Screenshot($managed=$false,$invalid='') {
       $cfg.SelectSingleNode("//appSettings/add[@key='Inventory.Enrollment.qa-license-02']").SetAttribute('value',$wrong.ToString())
     }
     $env:QA_INVALID=$invalid
+    if (!$invalid) {
+      $factor=New-Object byte[] 20
+      [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($factor)
+      $env:QA_FACTOR=[Convert]::ToBase64String($factor)
+      $node=$cfg.CreateElement('add')
+      $node.SetAttribute('key','Inventory.OwnerTotp')
+      $node.SetAttribute('value',$env:QA_FACTOR)
+      $null=$cfg.configuration.appSettings.AppendChild($node)
+      [IO.File]::WriteAllBytes((Join-Path $appData 'InventoryOwner.counter'),(New-Object byte[] 8))
+    }
     $cfg.Save($configPath)
     New-Item -Type Directory -Force (Join-Path $appData 'ManagedInventory') | Out-Null
     $env:QA_A=$fixtures[0].Password
@@ -233,6 +248,7 @@ Earned numeric(3,0), IsActive numeric(2,0), CreateDate datetime, UpdateDate date
     SQL $f.Db "INSERT dbo.InventoryEnrollment (Slot,TenantId,AdminLogin,AdminType,AdminRight,DepartmentId) VALUES (1,'$($f.Id)','$($f.Admin)',1,1,1)"
   }
   # Nontransactional sequence injects exactly one failure after the Employee insert.
+  SQL $fixtures[0].Db "CREATE TRIGGER dbo.QAExpire ON dbo.InventoryInvite AFTER INSERT AS BEGIN SET NOCOUNT ON; UPDATE dbo.InventoryInvite SET Deadline=DATEADD(minute,-1,SYSUTCDATETIME()) WHERE State='Pending' AND (SELECT COUNT(*) FROM dbo.InventoryInvite)=1; END"
   SQL $fixtures[0].Db 'CREATE SEQUENCE dbo.QAFailure AS int START WITH 1 INCREMENT BY 1'
   SQL $fixtures[0].Db "CREATE TRIGGER dbo.QARollback ON dbo.InventoryEnrollment AFTER UPDATE AS BEGIN SET NOCOUNT ON; DECLARE @n int = NEXT VALUE FOR dbo.QAFailure; IF @n=1 THROW 51000,'QA rollback',1; END"
   # Publish the same project once to one temporary directory for both managed entry points.
@@ -285,7 +301,10 @@ msbuild $project[0].FullName `
   New-Item -Type Directory -Force $appData | Out-Null
   $configPath=Join-Path $app 'Web.config'
   $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
-  $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $app 'bin/MYBUSINESS.dll')))
+  # LoadFrom locks its files until PowerShell exits. Isolate the probe from both test sites.
+  $probeBin=Join-Path $env:RUNNER_TEMP 'inventory-probe-bin'
+  Copy-Item (Join-Path $app 'bin') $probeBin -Recurse
+  $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $probeBin 'MYBUSINESS.dll'))
   $probe=$assembly.CreateInstance('MYBUSINESS.CustomClasses.Policy')
   $probe.Expiry=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   if ($probe.Active) { throw 'Expiry must be exclusive' }
@@ -293,7 +312,17 @@ msbuild $project[0].FullName `
   if (!$probe.Active) { throw 'Future policy should be active' }
   $probe.Blocked=$true
   if ($probe.Active) { throw 'Block must override expiry' }
-  Write-Output 'Policy expiry and block checks PASS'
+  $probe.Blocked=$false
+  $probe.Grants='sales.View,sales.Add'
+  $probe.Expiry=[DateTimeOffset]::UtcNow.AddDays(-1).ToUnixTimeSeconds()
+  if ($probe.Access) { throw 'Old policy must remain expired' }
+  $probe.GraceDays=7
+  if ($probe.State -ne 'Grace' -or !$probe.Has('sales.Add')) { throw 'Grace failed' }
+  $probe.Expiry=[DateTimeOffset]::UtcNow.AddDays(-8).ToUnixTimeSeconds()
+  if (!$probe.ReadOnly -or !$probe.Has('sales.View') -or $probe.Has('sales.Add') -or $probe.AllowsMethod('POST') -or $probe.AllowsMethod('PUT') -or !$probe.AllowsMethod('GET')) { throw 'Expiry ceiling failed' }
+  $probe.Blocked=$true
+  if ($probe.Access) { throw 'Suspension failed' }
+  Write-Output 'Policy grace, read-only method and grant ceilings, legacy expiry and suspension PASS'
   foreach ($invalid in 'duplicate','mismatch','existing','unprepared') {
     $policyPath=Join-Path $appData 'ManagedInventory/policy-qa-license-01.bin'
     if ($invalid -eq 'existing') {
@@ -313,10 +342,42 @@ msbuild $project[0].FullName `
   }
   Owner-Screenshot $true
   foreach ($f in $fixtures[0..1]) {
+    SQL $f.Db "IF (SELECT COUNT(*) FROM dbo.InventoryNotice WHERE Kind='Activated')<>1 OR (SELECT COUNT(*) FROM dbo.InventoryInvite WHERE State='Consumed')<>1 OR EXISTS(SELECT 1 FROM dbo.InventoryInvite WHERE Digest IS NOT NULL) OR (SELECT COUNT(*) FROM dbo.InventoryNotice WHERE Status='Pending' AND Kind='ReadOnly')<>1 THROW 51000,'Unexpected notification or replay',1"
     SQL $f.Db "IF (SELECT COUNT(*) FROM dbo.Employee)<>1 OR NOT EXISTS(SELECT 1 FROM dbo.Employee WHERE Login='$($f.Admin)' AND Password='!managed-v1' AND IsActive=1 AND EmployeeTypeId=1 AND RightId=1) THROW 51000,'Wrong employee',1"
   }
   SQL $fixtures[2].Db "IF EXISTS(SELECT 1 FROM dbo.Employee) THROW 51000,'Unexpected write',1"
+  SQL $fixtures[0].Db "IF EXISTS(SELECT 1 FROM dbo.InventoryNotice WHERE Kind='Activated' AND Status<>'Cancelled') THROW 51000,'Stale activation',1"
   Owner-Screenshot $false
+  # Copying another tenant's verifier cannot confer its login. Role drift also fails closed.
+  SQL $fixtures[0].Db "UPDATE dbo.InventoryEnrollment SET Salt=b.Salt,Verifier=b.Verifier FROM InventoryLicenseQA02.dbo.InventoryEnrollment b"
+  SQL $fixtures[1].Db "UPDATE dbo.Employee SET RightId=2 WHERE Id=1"
+  Owner-Screenshot $true 'binding'
+  SQL $fixtures[1].Db "UPDATE dbo.Employee SET RightId=1 WHERE Id=1"
+
+  # A second test build advances only Policy's evaluation time, never the OS or real data.
+  # It uses the same ephemeral SQL catalogs and a separate bin copy. No deployment output.
+  if ($env:GITHUB_ACTIONS -ne 'true' -or $env:QA_HOST -ne 'github-hosted') { throw 'Hosted QA only' }
+  $clockFile=Join-Path $source 'CustomClasses/ManagedInventory.cs'
+  $original=[IO.File]::ReadAllBytes($clockFile)
+  try {
+    $sourceText=[IO.File]::ReadAllText($clockFile)
+    $shifted=$sourceText.Replace('End > DateTimeOffset.UtcNow;', 'End > DateTimeOffset.UtcNow.AddDays(45);').Replace('End.AddDays(GraceDays.Value) > DateTimeOffset.UtcNow','End.AddDays(GraceDays.Value) > DateTimeOffset.UtcNow.AddDays(45)')
+    if ($sourceText -eq $shifted) { throw 'Missing policy clock' }
+    [IO.File]::WriteAllText($clockFile,$shifted,[Text.Encoding]::UTF8)
+    msbuild $project[0].FullName /t:Rebuild /p:Configuration=Release /p:MvcBuildViews=false /verbosity:quiet
+    if ($LASTEXITCODE) { throw 'Expiry fixture build failed' }
+    $qaExpired=Join-Path $env:RUNNER_TEMP 'inventory-expired'
+    Copy-Item $app $qaExpired -Recurse
+    $app=$qaExpired
+    $appData=Join-Path $app 'App_Data'
+    $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
+    $configPath=Join-Path $app 'Web.config'
+    Copy-Item (Join-Path $source 'bin/MYBUSINESS.dll') (Join-Path $app 'bin/MYBUSINESS.dll') -Force
+    Owner-Screenshot $true 'expired'
+    Remove-Item $published -Recurse -Force
+  } finally { [IO.File]::WriteAllBytes($clockFile,$original) }
+  & $worker
+  if ($LASTEXITCODE) { throw 'Notice QA failed' }
   Remove-Item $previousApp -Recurse -Force
 } finally {
   & $sqlExe stop InventoryQATemp -k | Out-Null

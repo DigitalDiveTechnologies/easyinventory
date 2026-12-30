@@ -238,7 +238,10 @@
     <Compile Include="Controllers\InventoryMobileController.cs" />
     <Compile Include="CustomClasses\ManagedInventory.cs" />
     <Compile Include="CustomClasses\TenantEnrollment.cs" />
+    <Compile Include="CustomClasses\InventoryInvitation.cs" />
     <Content Include="Views\SubscriptionAdmin\Managed.cshtml" />
+    <Content Include="Views\SubscriptionAdmin\Handoff.cshtml" />
+    <Content Include="Views\SubscriptionAdmin\Setup.cshtml" />
     <Content Include="Views\UserManagement\Workspace.cshtml" />
     <Compile Include="Controllers\SubscriptionAdminController.cs" />
     <Compile Include="Controllers\MyBusinessInfoesController.cs" />

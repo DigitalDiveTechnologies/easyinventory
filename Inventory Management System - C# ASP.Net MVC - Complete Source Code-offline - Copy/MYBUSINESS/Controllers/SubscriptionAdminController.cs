@@ -34,10 +34,10 @@ namespace MYBUSINESS.Controllers
             if (config == null) return HttpNotFound();
 
             if (OwnerPortalRateLimit.TryReserve(Request.UserHostAddress, DateTime.UtcNow)
-                && config.Verify(username, password))
+                && config.Verify(username, password) && OwnerFactor.Accept(Request.Form["otp"]))
             {
                 var ticket = MachineKey.Protect(BitConverter.GetBytes(DateTime.UtcNow.AddMinutes(20).Ticks),
-                    CookiePurpose, config.Revision);
+                    CookiePurpose, config.Revision, OwnerFactor.Binding);
                 SetCookie(HttpServerUtility.UrlTokenEncode(ticket), DateTime.UtcNow.AddMinutes(20));
                 return RedirectToAction("Index");
             }
@@ -71,8 +71,13 @@ namespace MYBUSINESS.Controllers
                 if (ManagedInventory.Enabled)
                 {
                     ViewBag.Packages = PackageRevision.Names.ToDictionary(n => n, n => PackageRevision.History(n));
-                    return View("Managed", ManagedInventory.DirectoryMap().Values.Distinct()
-                        .OrderBy(id => id).ToDictionary(id => id, id => ManagedInventory.History(id)));
+                    var customers = ManagedInventory.DirectoryMap().Values.Distinct()
+                        .OrderBy(id => id).ToDictionary(id => id, id => ManagedInventory.History(id));
+                    ViewBag.Generations = customers.Where(x => x.Value.Count == 0 && TenantEnrollment.Enabled(x.Key))
+                        .ToDictionary(x => x.Key, x => TenantEnrollment.Generation(x.Key));
+                    ViewBag.Pending = customers.Where(x => x.Value.Count == 0 && TenantEnrollment.Enabled(x.Key))
+                        .ToDictionary(x => x.Key, x => TenantEnrollment.Pending(x.Key));
+                    return View("Managed", customers);
                 }
                 var registry = SubscriptionRegistry.Load(Server.MapPath("~/App_Data/InventorySubscriptions"),
                     config.RegistryPublicKey, DateTimeOffset.UtcNow);
@@ -120,19 +125,40 @@ namespace MYBUSINESS.Controllers
             if (!HasOwnerCookie(config)) return RedirectToAction("Login");
             try
             {
-                int revision, duration;
+                int revision, duration, grace, generation;
                 if (!Int32.TryParse(Request.Form["revision"], out revision) ||
                     !ManagedInventory.DirectoryMap().Values.Contains(Request.Form["customer"]))
                     return new HttpStatusCodeResult(400);
                 var id = Request.Form["customer"];
                 bool onboarding = TenantEnrollment.Enabled(id) && revision == 0;
+                if (onboarding && Request.Form["operation"] == "Revoke")
+                {
+                    Guid number;
+                    if (!Guid.TryParse(Request.Form["number"],out number)) return new HttpStatusCodeResult(400);
+                    TenantEnrollment.Revoke(id,number,config.Username);
+                    TempData["Result"] = "Invitation revoked.";
+                    return RedirectToAction("Index");
+                }
                 if (onboarding && Request.Form["operation"] != "CreateAdmin") return new HttpStatusCodeResult(400);
                 if (!onboarding && Request.Form["operation"] == "CreateAdmin") return new HttpStatusCodeResult(409);
                 Int32.TryParse(Request.Form["amount"], out duration);
+                var invite = new Invitation { Business = Request.Form["business"], Contact = Request.Form["contact"],
+                    Generation = Int32.TryParse(Request.Form["generation"],out generation) ? generation : -1,
+                    Grace = Int32.TryParse(Request.Form["grace"],out grace) ? grace : -1 };
+                if (onboarding && (!invite.Valid() || Request.Form["newPassword"] != null)) return new HttpStatusCodeResult(400);
                 TempData["Result"] = ManagedInventory.Apply(Request.Form["customer"], revision,
                     onboarding ? "Issue" : Request.Form["operation"], Request.Form.GetValues("grant"), duration,
                     Request.Form["unit"], config.Username, Request.Form["snapshot"], Request.Form["admin"],
-                    Request.Unvalidated.Form["newPassword"], Request.Unvalidated.Form["confirmation"]);
+                    invite);
+                if (invite.Token != null)
+                {
+                    Response.Headers["Referrer-Policy"] = "no-referrer";
+                    Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'";
+                    var relative = Url.Action("Setup") + "#" + id + "." + invite.Token;
+                    ViewBag.Accepted = TryNotify(invite.Contact,relative);
+                    ViewBag.Link = relative;
+                    return View("Handoff",invite);
+                }
                 return RedirectToAction("Index");
             }
             catch (ConfigurationErrorsException) { return Unavailable(); }
@@ -174,6 +200,59 @@ namespace MYBUSINESS.Controllers
             catch (UnauthorizedAccessException) { return Unavailable(); }
         }
 
+        // Opt-in, explicit HTTPS origin. Never construct an email from the incoming Host header.
+        private static bool TryNotify(string recipient, string relative)
+        {
+            Uri origin;
+            var settings = ConfigurationManager.AppSettings;
+            if (settings["Inventory.SendInvites"] != "true" ||
+                !Uri.TryCreate(settings["Inventory.PublicOrigin"],UriKind.Absolute,out origin) ||
+                origin.Scheme != "https" || origin.AbsolutePath != "/" || origin.UserInfo != "" ||
+                origin.Query != "" || origin.Fragment != "") return false;
+            try
+            {
+                using (var client = new System.Net.Mail.SmtpClient())
+                using (var message = new System.Net.Mail.MailMessage())
+                {
+                    client.EnableSsl = true;
+                    client.DeliveryMethod = System.Net.Mail.SmtpDeliveryMethod.Network;
+                    client.Timeout = 10000;
+                    message.To.Add(recipient);
+                    message.Subject = "Set up your Inventory login";
+                    message.Body = "Use this private link within 30 minutes. If unexpected, ignore it.\r\n" +
+                        origin.GetLeftPart(UriPartial.Authority) + relative;
+                    client.Send(message);
+                    return true;
+                }
+            }
+            catch (Exception) { return false; } // Never log message bodies, recipient or SMTP exceptions.
+        }
+
+        [HttpGet]
+        public ActionResult Setup()
+        {
+            NoStore();
+            if (!ManagedInventory.Enabled || !Request.IsSecureConnection) return HttpNotFound();
+            Response.Headers["Referrer-Policy"] = "no-referrer";
+            Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'";
+            return View();
+        }
+
+        [HttpPost, ValidateAntiForgeryToken, ActionName("Setup")]
+        public ActionResult CompleteSetup()
+        {
+            NoStore();
+            if (!ManagedInventory.Enabled || !Request.IsSecureConnection) return HttpNotFound();
+            try
+            {
+                if (TenantEnrollment.Activate(Request.Form["tenant"],Request.Form["token"],
+                    Request.Unvalidated.Form["password"],Request.Unvalidated.Form["confirmation"]))
+                    return RedirectToAction("Login","UserManagement");
+            }
+            catch (Exception) { return Unavailable(); }
+            return new HttpStatusCodeResult(400);
+        }
+
         private OwnerPortalCredentials Configuration()
         {
             var settings = ConfigurationManager.AppSettings;
@@ -192,7 +271,7 @@ namespace MYBUSINESS.Controllers
             {
                 var bytes = HttpServerUtility.UrlTokenDecode(cookie.Value);
                 if (bytes == null) return false;
-                var ticket = MachineKey.Unprotect(bytes, CookiePurpose, config.Revision);
+                var ticket = MachineKey.Unprotect(bytes, CookiePurpose, config.Revision, OwnerFactor.Binding);
                 return ticket != null && ticket.Length == sizeof(long) && BitConverter.ToInt64(ticket, 0) > DateTime.UtcNow.Ticks;
             }
             catch (CryptographicException) { return false; }
@@ -216,6 +295,7 @@ namespace MYBUSINESS.Controllers
         {
             Response.Cache.SetCacheability(HttpCacheability.NoCache);
             Response.Cache.SetNoStore();
+            Response.Headers["Referrer-Policy"] = "no-referrer";
             Response.Headers["X-Frame-Options"] = "DENY";
             Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         }
