@@ -118,6 +118,18 @@ function Owner-Screenshot($managed=$false,$invalid='') {
       $null=$cfg.configuration.appSettings.AppendChild($node)
       [IO.File]::WriteAllBytes((Join-Path $appData 'InventoryOwner.counter'),(New-Object byte[] 8))
     }
+    if ($invalid -eq 'provision') {
+      $node=$cfg.CreateElement('add')
+      $node.SetAttribute('name','InventoryControl')
+      $node.SetAttribute('connectionString','Data Source=(localdb)\InventoryQATemp;Initial Catalog=InventoryControlQA;Integrated Security=True')
+      $null=$connections.AppendChild($node)
+      foreach ($pair in @{'Inventory.Provisioning'='Enabled';'Inventory.ProvisioningServer'='(localdb)\InventoryQATemp'}.GetEnumerator()) {
+        $node=$cfg.CreateElement('add')
+        $node.SetAttribute('key',$pair.Key)
+        $node.SetAttribute('value',$pair.Value)
+        $null=$cfg.configuration.appSettings.AppendChild($node)
+      }
+    }
     $cfg.Save($configPath)
     New-Item -Type Directory -Force (Join-Path $appData 'ManagedInventory') | Out-Null
     $env:QA_A=$fixtures[0].Password
@@ -347,6 +359,9 @@ msbuild $project[0].FullName `
   }
   SQL $fixtures[2].Db "IF EXISTS(SELECT 1 FROM dbo.Employee) THROW 51000,'Unexpected write',1"
   SQL $fixtures[0].Db "IF EXISTS(SELECT 1 FROM dbo.InventoryNotice WHERE Kind='Activated' AND Status<>'Cancelled') THROW 51000,'Stale activation',1"
+  SQL master 'CREATE DATABASE InventoryControlQA'
+  SQL InventoryControlQA ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Provisioning.sql')))
+  Owner-Screenshot $true 'provision'
   Owner-Screenshot $false
   # Copying another tenant's verifier cannot confer its login. Role drift also fails closed.
   SQL $fixtures[0].Db "UPDATE dbo.InventoryEnrollment SET Salt=b.Salt,Verifier=b.Verifier FROM InventoryLicenseQA02.dbo.InventoryEnrollment b"

@@ -53,6 +53,10 @@ def capture(mode, name, password, out):
             page.locator('button[type="submit"], input[type="submit"]').first.click()
         if mode=="managed":
             import os
+            if os.environ.get("QA_INVALID")=="provision":
+                from provision_test import exercise
+                exercise(browser,page,base,Path(out))
+                return
             if os.environ.get("QA_INVALID")=="binding":
                 for n in (1,2):
                     p=browser.new_context(ignore_https_errors=True).new_page()

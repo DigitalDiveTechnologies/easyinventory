@@ -230,6 +230,13 @@ namespace MYBUSINESS.CustomClasses
                     users.Add(login.Trim(), id);
                 }
             }
+            foreach (var job in CustomerJob.All().Where(j=>j.State=="Ready"))
+            {
+                if (users.ContainsKey(job.Admin) || users.Values.Contains(job.Tenant) ||
+                    !databases.Add(job.Catalog) || !pinned.Add(job.Pin))
+                    throw new ConfigurationErrorsException("Duplicate runtime tenant.");
+                users.Add(job.Admin,job.Tenant);
+            }
             return users;
         }
 
@@ -249,7 +256,7 @@ namespace MYBUSINESS.CustomClasses
             var id = SessionCustomer();
             // Controllers construct their EF context before MVC authorization.
             // EF never resolves a connection for an unauthenticated, denied action.
-            return id == null ? "name=Inventory.Unbound" : "name=Inventory." + id;
+            return id == null ? "name=Inventory.Unbound" : CustomerJob.Connection(id);
         }
 
         static string PathFor(string id)

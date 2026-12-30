@@ -40,7 +40,7 @@ jobs:
           QA_HOST: ${{ runner.environment }}
         shell: powershell
         run: |
-          python -m pip install playwright
+          python -m pip install playwright pyodbc
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tools/inventory-onboarding/Test-Onboarding.ps1
       - uses: actions/upload-artifact@v4

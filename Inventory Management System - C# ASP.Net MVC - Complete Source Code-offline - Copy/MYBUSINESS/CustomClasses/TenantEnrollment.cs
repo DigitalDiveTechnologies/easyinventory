@@ -19,7 +19,7 @@ namespace MYBUSINESS.CustomClasses
 
         public static bool Enabled(string id)
         {
-            return ManagedInventory.Enabled && ConfigurationManager.AppSettings[Prefix + id] != null;
+            return ManagedInventory.Enabled && (ConfigurationManager.AppSettings[Prefix + id] != null || CustomerJob.Ready(id)!=null);
         }
 
         public static string ReservedLogin(string id)
@@ -29,6 +29,8 @@ namespace MYBUSINESS.CustomClasses
 
         internal static Guid CatalogId(string id)
         {
+            var job=CustomerJob.Ready(id);
+            if (job!=null) return job.Pin;
             Guid guid;
             if (!Guid.TryParseExact(ConfigurationManager.AppSettings[Prefix + id], "D", out guid) || guid == Guid.Empty)
                 throw new ConfigurationErrorsException("Invalid enrollment binding.");
@@ -37,7 +39,8 @@ namespace MYBUSINESS.CustomClasses
 
         static SqlConnection Open(string id)
         {
-            var entity = new EntityConnectionStringBuilder(ConfigurationManager.ConnectionStrings["Inventory." + id].ConnectionString);
+            var entity = new EntityConnectionStringBuilder(CustomerJob.Ready(id)==null ?
+                ConfigurationManager.ConnectionStrings["Inventory." + id].ConnectionString : CustomerJob.Connection(id));
             var sql = new SqlConnectionStringBuilder(entity.ProviderConnectionString);
             var connection = new SqlConnection(sql.ConnectionString);
             try
