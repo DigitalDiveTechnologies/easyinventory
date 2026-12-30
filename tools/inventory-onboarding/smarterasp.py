@@ -173,6 +173,8 @@ class Provider:
         for table,cols in (("InventoryEnrollment","Salt,Verifier,PolicyBytes,Revision"),
                            ("InventoryInvite","State,Digest,Changed,ChangedBy"),("InventoryNotice","Status")):
             admin.execute("GRANT UPDATE ON dbo."+table+" ("+cols+") TO ["+login+"]")
+        for report in ("spSOReport","spPOReport"):
+            admin.execute("GRANT EXECUTE ON dbo."+report+" TO ["+login+"]")
         admin.commit()
         encrypted=self.public.encrypt((key+":"+self.values["runtime"]).encode(),padding.OAEP(
             mgf=padding.MGF1(algorithm=hashes.SHA256()),algorithm=hashes.SHA256(),label=None))

@@ -118,6 +118,18 @@ def exercise_business(page,base,db,out):
     assert query('SELECT count(*) FROM SOD')==[(3,)]
     assert query('SELECT count(*) FROM POD')==[(3,)]
 
+    for table,price in (("SO",15),("PO",10)):
+        ids=query("SELECT Id FROM "+table+" ORDER BY "+table+"Serial")
+        assert len(ids)==3
+        for index,(order_id,) in enumerate(ids):
+            result=db.execute("EXEC dbo.sp"+table+"Report ?",order_id)
+            rows=result.fetchall()
+            assert len(rows)==1
+            record=rows[0]
+            assert record.Id==order_id and record.ProductName=="DEMO Widget" and record.BizName=="ABC"
+            assert record.SaleType==("R" if index else "O")
+            assert record.ItemTotal==price*record.Quantity
+    print("Fresh ABC PASS: both recovered reports by ID, labels and totals",flush=True)
     visit('/StockTransections/Summary')
     def reconcile_report():
         row = page.locator('#PWS tbody tr').filter(has_text='DEMO Widget').first

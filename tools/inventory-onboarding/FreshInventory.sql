@@ -192,3 +192,30 @@ ALTER TABLE dbo.[SOD] ADD CONSTRAINT [FK_SOD_Product] FOREIGN KEY ([ProductId]) 
 ALTER TABLE dbo.[SOD] ADD CONSTRAINT [FK_SOD_SO] FOREIGN KEY ([SOId]) REFERENCES dbo.[SO]([Id]);
 INSERT dbo.Department(Id,Name) VALUES(1,'Administration');
 INSERT dbo.Location(Id,Name) VALUES(1,'Main');
+
+-- Read-only dbo report queries recovered from the repository archive (schema only).
+-- EXEC separates CREATE PROCEDURE batches for the ODBC bootstrap, without GO.
+EXEC(N'CREATE PROCEDURE [dbo].[spPOReport] @PurchaseOrderID nvarchar(36)
+AS
+SELECT dbo.PO.Id,dbo.PO.POSerial,dbo.PO.PurchaseOrderQty,dbo.PO.PurchaseReturnQty, dbo.Supplier.Name, dbo.Product.Name AS ProductName, dbo.POD.PurchasePrice, dbo.POD.Quantity, dbo.POD.PerPack, dbo.POD.IsPack,
+dbo.MyBusinessInfo.BizName, dbo.MyBusinessInfo.BizAddress, dbo.MyBusinessInfo.Mobile, dbo.MyBusinessInfo.Email, dbo.MyBusinessInfo.Website, dbo.MyBusinessInfo.Tagline,
+(CASE WHEN dbo.POD.IsPack = 0 THEN dbo.POD.PurchasePrice * dbo.POD.Quantity ELSE dbo.POD.PurchasePrice * dbo.POD.Quantity * dbo.POD.PerPack END) AS ItemTotal,
+(CASE WHEN dbo.POD.SaleType = 0 THEN ''O'' ELSE ''R'' END) AS SaleType,
+dbo.PO.PurchaseOrderAmount, dbo.PO.PurchaseReturnAmount, dbo.PO.BillPaid, dbo.PO.Discount, dbo.PO.Balance, dbo.PO.PrevBalance, dbo.PO.Date, dbo.PO.Remarks
+FROM     dbo.MyBusinessInfo, dbo.POD INNER JOIN
+dbo.Product ON dbo.POD.ProductId = dbo.Product.Id RIGHT JOIN
+dbo.PO ON dbo.POD.POId = dbo.PO.Id INNER JOIN
+dbo.Supplier ON dbo.PO.SupplierId = dbo.Supplier.Id
+WHERE  (dbo.PO.Id = @PurchaseOrderID)');
+EXEC(N'CREATE PROCEDURE [dbo].[spSOReport] @SaleOrderID nvarchar(36)
+AS
+SELECT dbo.SO.Id,dbo.SO.SOSerial,dbo.SO.SaleOrderQty,dbo.SO.SaleReturnQty, dbo.Customer.Name, dbo.Product.Name AS ProductName, dbo.SOD.SalePrice, dbo.SOD.Quantity, dbo.SOD.PerPack, dbo.SOD.IsPack,
+dbo.MyBusinessInfo.BizName, dbo.MyBusinessInfo.BizAddress, dbo.MyBusinessInfo.Mobile, dbo.MyBusinessInfo.Email, dbo.MyBusinessInfo.Website, dbo.MyBusinessInfo.Tagline,
+(CASE WHEN dbo.SOD.IsPack = 0 THEN dbo.SOD.SalePrice * dbo.SOD.Quantity ELSE dbo.SOD.SalePrice * dbo.SOD.Quantity * dbo.SOD.PerPack END) AS ItemTotal,
+(CASE WHEN dbo.SOD.SaleType = 0 THEN ''O'' ELSE ''R'' END) AS SaleType,
+dbo.SO.SaleOrderAmount, dbo.SO.SaleReturnAmount, dbo.SO.BillPaid, dbo.SO.Discount, dbo.SO.Balance, dbo.SO.PrevBalance, dbo.SO.Date, dbo.SO.Remarks
+FROM    dbo.MyBusinessInfo, dbo.SOD INNER JOIN
+dbo.Product ON dbo.SOD.ProductId = dbo.Product.Id RIGHT JOIN
+dbo.SO ON dbo.SOD.SOId = dbo.SO.Id INNER JOIN
+dbo.Customer ON dbo.SO.CustomerId = dbo.Customer.Id
+WHERE  (dbo.SO.Id = @SaleOrderID)');

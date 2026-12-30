@@ -54,6 +54,12 @@ def check_model(db):
         WHERE f.is_disabled=0 AND f.is_not_trusted=0 AND OBJECT_SCHEMA_NAME(c.parent_object_id)='dbo'
         AND OBJECT_SCHEMA_NAME(c.referenced_object_id)='dbo'""")]
     require(sorted(relations)==sorted(model["relations"]))
+    for proc,columns in model["reports"].items():
+        require(proc in ("spSOReport","spPOReport"))
+        definition=db.execute("SELECT OBJECT_DEFINITION(OBJECT_ID(?,'P'))","dbo."+proc).fetchval()
+        require(definition and ("EXEC(N'"+definition.replace("'","''")+"');") in schema()[0])
+        cur=db.execute("EXEC dbo."+proc+" ?", "00000000-0000-0000-0000-000000000000")
+        require([field[0] for field in cur.description]==columns and not cur.fetchall())
     require(db.execute("SELECT COUNT(*) FROM sys.triggers WHERE parent_class=1 AND is_ms_shipped=0").fetchval()==0)
     require(db.execute("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.InventoryInvite') AND name='OnePending' AND is_unique=1 AND has_filter=1 AND is_disabled=0").fetchval()==1)
     require(db.execute("SELECT COUNT(*) FROM sys.views WHERE object_id=OBJECT_ID('dbo.InventoryDispatchState')").fetchval()==1)
@@ -89,11 +95,14 @@ def bootstrap(db,catalog,tenant,login,business,profile,extra):
         cursor=db.execute(batch)
         while cursor.nextset():
             pass
+    # Check only our reviewed definitions, before any supplemental SQL.
+    check_model(db)
     for batch in extra:
         cursor=db.execute(batch)
         while cursor.nextset():
             pass
-    check_model(db)
+    if extra:
+        check_model(db)
     db.execute("INSERT dbo.MyBusinessInfo(Id,BizName) VALUES(1,?)",business)
     db.execute("""INSERT dbo.InventoryEnrollment(Slot,TenantId,AdminLogin,AdminType,AdminRight,DepartmentId)
         VALUES(1,?,?,?,?,1)""",tenant,login,profile["type"],profile["right"])

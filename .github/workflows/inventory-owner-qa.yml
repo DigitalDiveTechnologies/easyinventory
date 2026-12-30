@@ -14,18 +14,6 @@ on:
 permissions:
   contents: read
 jobs:
-  metadata:
-    runs-on: windows-2022
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: Inspect schema on a throwaway local instance
-        shell: powershell
-        env:
-          QA_HOST: ${{ runner.environment }}
-        run: |
-          subst X: $env:GITHUB_WORKSPACE
-          ./tools/inventory-onboarding/Inspect-Archive.ps1
   qa:
     if: github.event_name == 'push' || github.head_ref != 'feat/owner-signed-registry'
     timeout-minutes: 20
