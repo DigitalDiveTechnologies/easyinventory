@@ -4,7 +4,9 @@ $project = @(Get-ChildItem X:\ -Recurse -File -Filter MYBUSINESS.csproj)
 if ($project.Count -ne 1) { throw 'Expected exactly one Inventory web application' }
 $source = $project[0].Directory.FullName
 $app = Join-Path $env:RUNNER_TEMP 'inventory-license-qa-web'
-Copy-Item -LiteralPath $source -Destination $app -Recurse
+New-Item -ItemType Directory -Force $app | Out-Null
+Get-ChildItem -LiteralPath $source -Force | Where-Object { $_.Name -ne 'App_Data' } |
+    Copy-Item -Destination $app -Recurse
 $appData = Join-Path $app 'App_Data'
 New-Item -Type Directory -Force $appData | Out-Null
 $ownerConfig = Join-Path $appData 'InventoryOwnerPortal.json'
