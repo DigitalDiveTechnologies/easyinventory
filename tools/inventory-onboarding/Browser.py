@@ -68,7 +68,7 @@ def capture(mode, name, password, out):
                 assert p.request.get(base+"/InventoryMobile/Session").status==200
                 for path in ("/POPR/Create","/Customers/Create","/POPR/Index","/InventoryMobile/Session","/InventoryMobile/Stock"):
                     assert p.request.post(base+path).status in (403,404,405)
-                p.screenshot(path=str(Path(out).with_name("expired-workspace.png")),full_page=True)
+                p.screenshot(path=str(Path(out).with_name("expired-workspace.png")) ,full_page=True)
                 print("Read-only workspace, licensed read, denied web and mobile mutations PASS")
                 return
             if os.environ.get("QA_INVALID"):
@@ -196,7 +196,7 @@ def managed_test(browser, page, base, out):
             return
         with page.expect_navigation():
             box.locator('button[value=CreateAdmin]').click()
-        assert page.locator('#private-link').count()==1
+        assert page.locator('#private-link').count()==1,page.title()[:100]
         address=page.locator('#private-link').get_attribute('href')
         page.get_by_text("Return to customers").click()
         assert "Pending setup" in section(n).inner_text()
@@ -221,7 +221,7 @@ def managed_test(browser, page, base, out):
         setup.fill('[name=confirmation]',secret)
         with setup.expect_navigation():
             setup.locator("button").click()
-        assert setup.url.endswith("/UserManagement/Login")
+        assert setup.url.endswith("/UserManagement/Login"),setup.title()[:100]
         assert attempt()==400
         setup.context.close()
         page.reload()
@@ -235,9 +235,9 @@ def managed_test(browser, page, base, out):
     for invalid in [{"grant":"sales.All"},{"grant":"sales.Add"},{"admin":"qa-admin-02"},
                     {"grace":"31"},{"contact":"invalid"},{"amount":"-1"},{"newPassword":"invalid"},{"revision":"1"},{"operation":"Issue"}]:
         r=page.request.post(endpoint,form=dict(payload,**invalid))
-        assert r.status in (400,409) or (r.status==200 and r.text().count("Unissued")==2)
+        assert r.status in (400,409) or (r.status==200 and r.text().count(">Unissued</span>")==2)
     sent=page.request.post(endpoint,form=payload)
-    assert sent.status==200
+    assert sent.status==200,(sent.status,sent.text().partition("<title>")[2].partition("</title>")[0][:120])
     import re
     expired=re.search(r'#qa-license-01[.]([A-Za-z0-9_-]{44})',sent.text())
     assert expired is not None
