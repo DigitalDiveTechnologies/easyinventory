@@ -11,7 +11,7 @@ using System.Web.Security;
 namespace MYBUSINESS.CustomClasses
 {
     // One operator-reserved login per fresh catalog. No browser connection strings.
-    public static class TenantEnrollment
+    public static partial class TenantEnrollment
     {
         const string Prefix = "Inventory.Enrollment.";
         const string Purpose = "Inventory.Enrollment.1";
@@ -101,7 +101,7 @@ namespace MYBUSINESS.CustomClasses
 
         // The Employee, verifier and first protected policy become visible at one commit.
         // A lost commit response is resolved by reloading, never by replacing an existing login.
-        internal static void Store(string id, int revision, byte[] history, string password)
+        internal static void Store(string id, int revision, byte[] history, string password, string token, Policy policy)
         {
             var payload = MachineKey.Protect(history, Purpose, id, CatalogId(id).ToString());
             using (var db = Open(id))
@@ -113,6 +113,11 @@ namespace MYBUSINESS.CustomClasses
                 string extra = "";
                 if (revision == 0)
                 {
+                    cmd.Parameters.Add("@digest", SqlDbType.Binary, 32).Value = Digest(token);
+                    cmd.CommandText = @"UPDATE dbo.InventoryInvite SET State='Consumed',Digest=NULL,
+                        Changed=SYSUTCDATETIME(),ChangedBy=@login
+                        WHERE State='Pending' AND Deadline>SYSUTCDATETIME() AND Digest=@digest";
+                    if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Invitation unavailable.");
                     var salt = new byte[32];
                     using (var random = RandomNumberGenerator.Create()) random.GetBytes(salt);
                     cmd.Parameters.Add("@salt", SqlDbType.Binary, 32).Value = salt;
@@ -129,6 +134,7 @@ namespace MYBUSINESS.CustomClasses
                 cmd.CommandText = "UPDATE dbo.InventoryEnrollment SET PolicyBytes=@bytes,Revision=Revision+1" +
                     extra + " WHERE Revision=@revision AND " + Match;
                 if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Enrollment conflict.");
+                if (policy.GraceDays.HasValue) Schedule(cmd, policy);
                 tx.Commit();
             }
         }

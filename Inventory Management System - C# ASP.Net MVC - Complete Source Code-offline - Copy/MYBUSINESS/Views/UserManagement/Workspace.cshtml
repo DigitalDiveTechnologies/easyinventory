@@ -1,6 +1,11 @@
 @using MYBUSINESS.CustomClasses
 @{ ViewBag.Title = "Inventory workspace"; }
 <h2>Inventory workspace</h2>
+@{ var license = Context.Items["Inventory.Policy"] as Policy; }
+@if (license != null && license.GraceDays.HasValue)
+{
+    <p role="status"><strong>@license.Business · @license.State</strong> · @(license.Package ?? "Custom") · Expires @license.End.ToString("u") · @license.GraceDays grace days</p>
+}
 <p>Choose a module to begin.</p>
 <div class="row">
 @foreach (var feature in Feature.Catalog)

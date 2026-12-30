@@ -33,6 +33,20 @@ def capture(mode, name, password, out):
             owner_token=page.locator('input[name=__RequestVerificationToken]').first.input_value()
         user_field="username" if mode in ("owner","managed") else "Login"
         pass_field="password" if mode in ("owner","managed") else "Password"
+        if mode=="managed" and page.locator("#otp").count():
+            import os, time, base64, hmac
+            raw=hmac.digest(base64.b64decode(os.environ["QA_FACTOR"]),int(time.time()//30).to_bytes(8,"big"),"sha1")
+            start=raw[-1]&15
+            code=str((int.from_bytes(raw[start:start+4],"big")&2147483647)%1000000).zfill(6)
+            def failed_login(candidate):
+                p=browser.new_context(ignore_https_errors=True).new_page()
+                p.goto(base+path)
+                response=p.request.post(base+path,form={"username":name,"password":password,"otp":candidate,
+                    "__RequestVerificationToken":p.locator('input[name=__RequestVerificationToken]').first.input_value()})
+                assert "Sign-in failed" in response.text()
+                p.context.close()
+            failed_login("invalid")
+            page.fill("#otp",code)
         page.locator(f'input[name="{user_field}"]').fill(name)
         page.locator(f'input[name="{pass_field}"]').fill(password)
         with page.expect_navigation(wait_until="load",timeout=30000):
@@ -45,11 +59,12 @@ def capture(mode, name, password, out):
                     token="__RequestVerificationToken"
                     rejected=page.request.post(base+"/SubscriptionAdmin/Manage",form={
                         token:owner_token,"operation":"CreateAdmin","revision":"0","customer":"qa-license-01",
-                        "admin":"qa-admin-01","grant":"sales.View","newPassword":os.environ["QA_A"],
-                        "confirmation":os.environ["QA_A"]},max_redirects=0)
+                        "admin":"qa-admin-01","business":"QA","contact":"qa@example.invalid","grace":"7","unit":"months","amount":"1","grant":"sales.View"},max_redirects=0)
                     assert rejected.status==503,rejected.status
                 print("Fail-closed directory check PASS:",os.environ["QA_INVALID"])
                 return
+            failed_login(code)
+            print("Owner authenticator rejection and replay PASS")
             managed_test(browser,page,base,Path(out))
             return
         if mode in ("owner","managed"):
@@ -151,28 +166,77 @@ def managed_test(browser, page, base, out):
             op="CreateAdmin"
             if n==1:
                 page.screenshot(path=str(out.with_name("onboarding.png")),full_page=True)
-            for field in ("newPassword","confirmation"):
-                box.locator(f'input[name={field}]').fill(os.environ["QA_A" if n==1 else "QA_B"])
+            assert box.locator('input[type=password]').count()==0
+            box.locator('[name=business]').fill(f"QA Business {n}")
+            box.locator('[name=contact]').fill(f"admin{n}@example.invalid")
         if n==2 and op=="CreateAdmin":
             assert "3 selected" in box.locator("output").inner_text()
             page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True,
                             mask=[box.locator('input[type=password]')])
-        submit(n,op)
-    # The first valid request fails inside a disposable SQL trigger after the insert.
+        if op!="CreateAdmin":
+            submit(n,op)
+            return
+        with page.expect_navigation():
+            box.locator('button[value=CreateAdmin]').click()
+        assert page.locator('#private-link').count()==1
+        address=page.locator('#private-link').get_attribute('href')
+        page.get_by_text("Return to customers").click()
+        assert "Pending setup" in section(n).inner_text()
+        setup=browser.new_context(ignore_https_errors=True).new_page()
+        # Navigate without putting a bearer fragment in Playwright call logs.
+        setup.goto(base+"/SubscriptionAdmin/Login")
+        with setup.expect_navigation():
+            setup.evaluate("url=>{location.href=url}",address)
+        assert "#" not in setup.url
+        secret=os.environ["QA_A" if n==1 else "QA_B"]
+        fields={"password":secret,"confirmation":secret}
+        for key in ("tenant","token","__RequestVerificationToken"):
+            fields[key]=setup.locator(f'input[name="{key}"]').input_value()
+        def attempt(**patch):
+            return setup.request.post(base+"/SubscriptionAdmin/Setup",form=dict(fields,**patch),max_redirects=0).status
+        assert attempt(__RequestVerificationToken="")>=400
+        assert attempt(tenant="qa-license-02" if n==1 else "qa-license-01")>=400
+        assert attempt(confirmation="bad")==400
+        if n==1:
+            assert attempt()==503  # one-shot rollback after Employee insert
+        setup.fill('[name=password]',secret)
+        setup.fill('[name=confirmation]',secret)
+        with setup.expect_navigation():
+            setup.locator("button").click()
+        assert setup.url.endswith("/UserManagement/Login")
+        assert attempt()==400
+        setup.context.close()
+        page.reload()
+        assert "Active" in section(n).inner_text()
+    # A disposable SQL trigger expires only the first invitation.
     endpoint=base+"/SubscriptionAdmin/Manage"
     payload={"customer":"qa-license-01","revision":"0","operation":"CreateAdmin",
-             "admin":"qa-admin-01","newPassword":os.environ["QA_A"],
-             "confirmation":os.environ["QA_A"],"grant":"sales.View"}
+             "admin":"qa-admin-01","business":"QA","contact":"qa@example.invalid","grace":"7","unit":"months","amount":"1","grant":"sales.View"}
     assert page.request.post(endpoint,form=payload).status>=400
     payload["__RequestVerificationToken"]=page.locator('input[name=__RequestVerificationToken]').first.input_value()
     for invalid in [{"grant":"sales.All"},{"grant":"sales.Add"},{"admin":"qa-admin-02"},
-                    {"confirmation":"invalid"},{"revision":"1"},{"operation":"Issue"}]:
+                    {"grace":"31"},{"contact":"invalid"},{"amount":"-1"},{"newPassword":"invalid"},{"revision":"1"},{"operation":"Issue"}]:
         r=page.request.post(endpoint,form=dict(payload,**invalid))
         assert r.status in (400,409) or (r.status==200 and r.text().count("Unissued")==2)
+    sent=page.request.post(endpoint,form=payload)
+    assert sent.status==200
+    import re
+    expired=re.search(r'#qa-license-01[.]([A-Za-z0-9_-]{44})',sent.text())
+    assert expired is not None
     assert page.request.post(endpoint,form=payload).status==503
+    old={"tenant":"qa-license-01","token":expired.group(1),"password":os.environ["QA_A"],
+         "confirmation":os.environ["QA_A"],"__RequestVerificationToken":payload["__RequestVerificationToken"]}
+    assert page.request.post(base+"/SubscriptionAdmin/Setup",form=old,max_redirects=0).status>=400
     page.reload()
+    with page.expect_navigation():
+        section(1).locator('button[value=Revoke]').click()
+    assert page.request.post(base+"/SubscriptionAdmin/Setup",form=old,max_redirects=0).status>=400
     assert page.locator(".license .status").all_inner_texts()==["Unissued","Unissued"]
     edit(1,{"sales.View":True},"Issue")
+    page.fill("#find","Business 1")
+    assert section(1).is_visible() and not section(2).is_visible()
+    page.fill("#find","")
+    print("Pending duplicate, expired link, revocation, claim, replay, tenant binding and search PASS")
     duplicate=page.request.post(endpoint,form=payload)
     assert duplicate.status==200 and "Changed elsewhere" in duplicate.text()
     now=dt.datetime.now(dt.timezone.utc)

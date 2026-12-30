@@ -57,7 +57,7 @@ namespace MYBUSINESS.Controllers
                 if (managed)
                 {
                     var policy = ManagedInventory.History(id).LastOrDefault();
-                    if (employee.Login != Login || employee.IsActive != 1 || policy == null || !policy.Active)
+                    if (employee.Login != Login || employee.IsActive != 1 || policy == null || !policy.Access)
                         return InvalidLogin();
                     Session["Inventory.Customer"] = id;
                 }
