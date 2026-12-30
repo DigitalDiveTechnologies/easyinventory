@@ -3,6 +3,42 @@ from unittest.mock import Mock
 from smarterasp import Contract, Provider, CAPACITY, CREATE, SETTINGS, USER, USERS, fingerprint
 from provision import require
 from copy import deepcopy
+from pathlib import Path
+from xml.etree import ElementTree as ET
+import json
+import re
+
+# Prove that the offline worker manifest still describes the repository's EF store.
+root=Path(__file__).resolve().parents[2]
+models=[p for p in root.rglob("BusinessDataModel.edmx") if p.parent.name=="Models" and "obj" not in p.parts]
+require(len(models)==1)
+source=models[0]
+store=ET.parse(source).find(".//{*}StorageModels/{*}Schema")
+model=json.loads(Path(__file__).with_name("FreshModel.json").read_text())
+tables={}
+for item in store.findall("{*}EntityType"):
+    fields={}
+    for column in item.findall("{*}Property"):
+        a=column.attrib
+        data=a["Type"]
+        if "MaxLength" in a:
+            data+="("+a["MaxLength"]+")"
+        if data in ("numeric","decimal"):
+            data+="("+a["Precision"]+","+a["Scale"]+")"
+        if a.get("StoreGeneratedPattern")=="Identity":
+            data+=" identity"
+        fields[a["Name"]]=data+(" not null" if a.get("Nullable")=="false" else " null")
+    tables[item.get("Name")]=dict(fields=fields,pk=[p.get("Name") for p in item.findall("{*}Key/{*}PropertyRef")])
+relations=[]
+for fk in store.findall("{*}Association/{*}ReferentialConstraint"):
+    d=fk.find("{*}Dependent")
+    p=fk.find("{*}Principal")
+    relations.append([d.get("Role"),d[0].get("Name"),p.get("Role"),p[0].get("Name")])
+require(tables==model["tables"] and sorted(relations)==sorted(model["relations"]))
+for name,columns in model["reports"].items():
+    code=(source.parent/(name+"_Result.cs")).read_text(encoding="utf-8-sig")
+    require(re.findall(r" (\w+) \{ get; set; \}",code)==columns)
+print("Model PASS: EDMX tables, primary keys, 142 columns, foreign keys and generated report contracts")
 
 key="1"*32
 catalog="inv"+key[:20]

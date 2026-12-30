@@ -20,6 +20,8 @@ class Local:
     extra=[]
     def __init__(self,fault=""):
         self.fault=fault
+        if fault=="missingreport":
+            self.extra=["DROP PROCEDURE dbo.spPOReport"]
         if fault=="drift":
             self.extra=["ALTER TABLE dbo.Product ALTER COLUMN Name varchar(99) NULL"]
         self.calls=0
@@ -122,7 +124,7 @@ def exercise(browser,page,base,out):
     from fresh_business import exercise_business
     exercise_business(guest,base,tenant,out)
     assert connect("InventoryLicenseQA01").execute("SELECT COUNT(*) FROM Product WHERE Name='DEMO Widget'").fetchval()==0
-    for fault in ("lost","wrong","partial","drift","crash"):
+    for fault in ("lost","wrong","partial","drift","missingreport","crash"):
         send(tenant=fault,login=fault+".fixture")
         provider=Local(fault)
         if fault=="crash":
@@ -131,4 +133,4 @@ def exercise(browser,page,base,out):
             assert run(db,provider)=="Reconcile"
         assert run(db,provider)=="Idle" and provider.calls<=1
         assert db.execute("SELECT COUNT(*) FROM dbo.InventoryJob WHERE State='Ready'").fetchval()==1
-    print("Provision PASS: lost response, wrong catalog, partial DDL and abandoned claims never retried")
+    print("Provision PASS: lost response, wrong catalog, partial DDL, schema drift, missing report and abandoned claims never retried")

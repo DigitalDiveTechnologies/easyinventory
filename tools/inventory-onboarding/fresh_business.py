@@ -1,5 +1,6 @@
 """Run only in the browser's newly activated ABC fixture. No archived data is used."""
 from urllib.parse import urlencode
+from playwright.sync_api import TimeoutError
 
 def exercise_business(page,base,db,out):
     assert base=="https://127.0.0.1:49391"
@@ -15,9 +16,19 @@ def exercise_business(page,base,db,out):
         result=page.goto(base+route,timeout=30000)
         assert result.ok,(route,page.title())
     def choose(field, value):
-        page.locator(field).click()
-        page.locator(field).press_sequentially(value,delay=80)
-        page.locator('.ui-autocomplete:visible .ui-menu-item').first.click()
+        page.wait_for_function("s=>window.jQuery && !!jQuery(s).mcautocomplete('instance')",arg=field)
+        entry=page.locator(field)
+        entry.click()
+        entry.fill(value)
+        menu=page.locator('.ui-autocomplete:visible .ui-menu-item').filter(has_text=value).first
+        # jQuery UI may dismiss the menu on a delayed focus transition.
+        try:
+            menu.wait_for(timeout=2200)
+        except TimeoutError:
+            entry.press("End")
+            entry.press("Backspace")
+            entry.press_sequentially(value[-1])
+        menu.click()
     def fill(field,value):
         page.fill('#'+field,str(value))
         page.press('#'+field,'End')

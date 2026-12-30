@@ -23,6 +23,16 @@ def model_text():
 def schema_hash():
     return hashlib.sha256("\n".join(schema()+[model_text()]).encode()).hexdigest()
 
+def report_contracts(db,check_source):
+    reports=json.loads(model_text())["reports"]
+    require(set(reports)=={"spSOReport","spPOReport"})
+    for proc,columns in reports.items():
+        if check_source:
+            definition=db.execute("SELECT OBJECT_DEFINITION(OBJECT_ID(?,'P'))","dbo."+proc).fetchval()
+            require(definition and ("EXEC(N'"+definition.replace("'","''")+"');") in schema()[0])
+        cur=db.execute("EXEC dbo."+proc+" ?", "00000000-0000-0000-0000-000000000000")
+        require([field[0] for field in cur.description]==columns and not cur.fetchall())
+
 def check_model(db):
     # Compare actual SQL metadata with the independently exported EDMX contract.
     model=json.loads(model_text())
@@ -54,12 +64,7 @@ def check_model(db):
         WHERE f.is_disabled=0 AND f.is_not_trusted=0 AND OBJECT_SCHEMA_NAME(c.parent_object_id)='dbo'
         AND OBJECT_SCHEMA_NAME(c.referenced_object_id)='dbo'""")]
     require(sorted(relations)==sorted(model["relations"]))
-    for proc,columns in model["reports"].items():
-        require(proc in ("spSOReport","spPOReport"))
-        definition=db.execute("SELECT OBJECT_DEFINITION(OBJECT_ID(?,'P'))","dbo."+proc).fetchval()
-        require(definition and ("EXEC(N'"+definition.replace("'","''")+"');") in schema()[0])
-        cur=db.execute("EXEC dbo."+proc+" ?", "00000000-0000-0000-0000-000000000000")
-        require([field[0] for field in cur.description]==columns and not cur.fetchall())
+    report_contracts(db,True)
     require(db.execute("SELECT COUNT(*) FROM sys.triggers WHERE parent_class=1 AND is_ms_shipped=0").fetchval()==0)
     require(db.execute("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.InventoryInvite') AND name='OnePending' AND is_unique=1 AND has_filter=1 AND is_disabled=0").fetchval()==1)
     require(db.execute("SELECT COUNT(*) FROM sys.views WHERE object_id=OBJECT_ID('dbo.InventoryDispatchState')").fetchval()==1)
@@ -113,6 +118,7 @@ def bootstrap(db,catalog,tenant,login,business,profile,extra):
 
 def verify(db,pin,catalog,tenant,login):
     require(identity(db,catalog)==pin)
+    report_contracts(db,False)
     row=db.execute("""SELECT TenantId,AdminLogin,Revision FROM dbo.InventoryEnrollment WHERE Slot=1""").fetchone()
     require(row and tuple(row)==(tenant,login,0))
     require(db.execute("SELECT COUNT(*) FROM dbo.Employee").fetchval()==0)
