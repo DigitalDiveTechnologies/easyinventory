@@ -34,7 +34,7 @@ try {
   foreach ($proc in 'spPOReport','spSOReport') {
     $source=Metadata InventoryArchive "SELECT definition FROM sys.sql_modules WHERE object_id=OBJECT_ID(N'dbo.$proc','P')"
     if (!$source) { Write-Output "ARCHIVE missing $proc"; continue }
-    $clean=$source -replace '(?s)/\*.*?\*/',' ' -replace '(?m)--.*,' '
+    $clean=$source -replace '(?s)/\*.*?\*/',' ' -replace '(?m)--.*' ,' '
     $clean=[regex]::Replace($clean,"'(?:''|[^'])*'",{param($m) if ($m.Value -match "^'(Sale|Purchase|Order|Return|Sale Return|Purchase Return|Cash|Credit|Pack|Piece|[ /-]*)'$") { $m.Value } else { "'[redacted]'" }})
     if ($clean -match '(?i)password|login|secret|credential|openrowset|exec\s|https?://|[a-z0-9]{40,}') { Write-Output "ARCHIVE blocked $proc"; continue }
     foreach ($line in ($clean -split "\r?\n")) { if ($line.Trim()) { Write-Output "DEFINITION $proc $($line.Trim())" } }
