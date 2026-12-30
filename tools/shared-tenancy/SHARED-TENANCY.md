@@ -33,7 +33,9 @@ Do this on a copy first. Do not run it against the live database until the copy 
 8. Sign in as the existing admin. That account now belongs to organization `default`.
 9. Create a test organization and confirm it cannot see `default` data.
 
-To leave Shared mode, run `tools/shared-tenancy/Rollback-SharedTenancy.sql`, restore the previous `LicensingMode`, and recycle the app pool. The rollback drops the security policy and predicate, and restores the `default` insert value on `TenantId`. It leaves the tenant columns and composite keys in place. Keep the backup until that rollback is proven.
+To leave Shared mode, run `tools/shared-tenancy/Rollback-SharedTenancy.sql`, restore the previous `LicensingMode`, and recycle the app pool. The rollback drops the security policy and predicate, and restores the `default` insert value on `TenantId`. It leaves the tenant columns and composite keys in place.
+
+Rollback refuses to drop row-level security if any organization other than `default` still exists, or if any business table still has another organization's rows. Dropping the policy in that state would expose those rows to the default admin. The safe path is to restore the pre-switch backup. If the other organizations must be removed first, delete their business rows and `InventoryOrg` records, confirm only `default` remains, then run the rollback. Keep the backup until that rollback is proven.
 
 ## SQL permissions
 
@@ -41,7 +43,9 @@ The migration, switch-on, and rollback scripts need a normal database owner on t
 
 ## Isolation
 
-Every business table carries `TenantId`. After switch-on, SQL Server hides rows whose `TenantId` does not match `SESSION_CONTEXT('InventoryTenant')`. The application sets that value from the authenticated session on each database connection and clears it when the connection opens and closes, so a pooled connection cannot keep the previous organization. Stored procedures, views, and the mobile API use the same connections, so they inherit the same filter. Numeric record IDs are unique inside one organization, so two customers can both have product `1`. Employee logins stay unique across the whole database.
+Every business table carries `TenantId`. After switch-on, SQL Server hides rows whose `TenantId` does not match `SESSION_CONTEXT('InventoryTenant')`. The application sets that value from the authenticated session on each database connection and clears it when the connection opens and closes, so a pooled connection cannot keep the previous organization. Stored procedures, views, and the mobile API use the same connections, so they inherit the same filter. Numeric record IDs are unique inside one organization, so two customers can both have product `1`, department `1`, or store `1`. Entity Framework still looks up rows by `Id` alone; with row-level security on, those edits and deletes touch only the signed-in organization's row. Employee logins stay unique across the whole database.
+
+The migration and switch-on scripts refuse to continue if the database has a table outside the known business and tenancy tables, or if a procedure, function, view, or trigger uses `EXECUTE AS`. That fail-safe stops a live copy from going shared while an extra object would stay unfiltered.
 
 ## Legacy signed licenses
 

@@ -53,6 +53,24 @@ INSERT @tables(Name) VALUES
  ('Customer'),('Department'),('Employee'),('Location'),('MyBusinessInfo'),
  ('Payment'),('PO'),('POD'),('Product'),('SO'),('SOD'),('Supplier');
 
+DECLARE @unknown nvarchar(max) = N'';
+SELECT @unknown = @unknown + t.name + N', '
+FROM sys.tables t
+WHERE t.is_ms_shipped = 0
+  AND t.name NOT IN ('Customer','Department','Employee','Location','MyBusinessInfo','Payment','PO','POD','Product','SO','SOD','Supplier','InventoryOrg','InventoryPolicy','InventoryDirectory');
+IF @unknown <> N''
+    THROW 51010, 'Migration refused: unhandled tables would stay unfiltered. Add TenantId isolation or remove them first.', 1;
+
+IF EXISTS (
+    SELECT 1
+    FROM sys.sql_modules m
+    JOIN sys.objects o ON o.object_id = m.object_id
+    WHERE o.is_ms_shipped = 0
+      AND o.type IN ('P','FN','IF','TF','TR','V')
+      AND m.execute_as_principal_id IS NOT NULL
+)
+    THROW 51011, 'Migration refused: a procedure, function, view, or trigger uses EXECUTE AS and could bypass caller isolation.', 1;
+
 DECLARE @name sysname, @sql nvarchar(max);
 DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT Name FROM @tables;
 OPEN c;

@@ -171,6 +171,34 @@ def post_form(page, path, fields, token_path=None):
     return response
 
 
+def change_password(browser, login, old_password, new_password):
+    context = browser.new_context(ignore_https_errors=True)
+    page = context.new_page()
+    page.set_default_timeout(15000)
+    login_staff(page, login, old_password)
+    assert "Workspace" in page.url, page.url
+    page.goto(BASE + "/Employees/Edit/1", wait_until="load")
+    page.fill("#OldPassword", "wrong-password")
+    page.fill("#Password1", new_password)
+    page.fill("#Password2", new_password)
+    with page.expect_navigation(wait_until="load", timeout=30000):
+        page.locator("form").filter(has=page.locator("#OldPassword")).locator("input[type=submit]").click()
+    assert "Password does not match" in visible_text(page)
+    page.fill("#OldPassword", old_password)
+    page.fill("#Password1", new_password)
+    page.fill("#Password2", new_password)
+    with page.expect_navigation(wait_until="load", timeout=30000):
+        page.locator("form").filter(has=page.locator("#OldPassword")).locator("input[type=submit]").click()
+    assert "Workspace" in page.url, page.url
+    page.goto(BASE + "/UserManagement/Login", wait_until="load")
+    login_staff(page, login, old_password)
+    assert "Invalid login or password" in visible_text(page)
+    login_staff(page, login, new_password)
+    assert "Workspace" in page.url, page.url
+    context.close()
+    print("Password change PASS:", login)
+
+
 def exercise_org(browser, org, others):
     context = browser.new_context(ignore_https_errors=True, viewport={"width": 1440, "height": 990})
     page = context.new_page()
@@ -298,6 +326,34 @@ def exercise_org(browser, org, others):
             page.locator("form").filter(has=page.locator("#BizName")).locator("input[type=submit]").first.click()
         page.goto(BASE + "/MyBusinessInfoes/Edit/1", wait_until="load")
         assert page.locator("#BizName").input_value() == org["name"] + " Settings"
+    if "departments.Add" in org["grants"]:
+        create_named(page, "/Departments/Create", {"Id": "2", "Name": org["name"] + " Desk"})
+        page.goto(BASE + "/Departments/Index", wait_until="load")
+        assert org["name"] + " Desk" in visible_text(page)
+        page.goto(BASE + "/Departments/Edit/2", wait_until="load")
+        page.fill("#Name", org["name"] + " Desk Edited")
+        with page.expect_navigation(wait_until="load", timeout=30000):
+            page.locator("form").filter(has=page.locator("#Name")).locator("input[type=submit]").first.click()
+        page.goto(BASE + "/Departments/Index", wait_until="load")
+        assert org["name"] + " Desk Edited" in visible_text(page)
+    if "stores.Add" in org["grants"]:
+        create_named(page, "/Locations/Create", {"Id": "2", "Name": org["name"] + " Store"})
+        page.goto(BASE + "/Locations/Index", wait_until="load")
+        assert org["name"] + " Store" in visible_text(page)
+    if "departments.Delete" in org["grants"]:
+        page.goto(BASE + "/Departments/Delete/2", wait_until="load")
+        with page.expect_navigation(wait_until="load", timeout=30000):
+            page.locator("form").filter(has=page.locator("input[type=submit][value=Delete]")).locator("input[type=submit]").click()
+        page.goto(BASE + "/Departments/Index", wait_until="load")
+        assert org["name"] + " Desk Edited" not in visible_text(page)
+        assert "Administration" in visible_text(page)
+    if "stores.Delete" in org["grants"]:
+        page.goto(BASE + "/Locations/Delete/2", wait_until="load")
+        with page.expect_navigation(wait_until="load", timeout=30000):
+            page.locator("form").filter(has=page.locator("input[type=submit][value=Delete]")).locator("input[type=submit]").click()
+        page.goto(BASE + "/Locations/Index", wait_until="load")
+        assert org["name"] + " Store" not in visible_text(page)
+        assert "Main" in visible_text(page)
 
     page.goto(BASE + "/Employees/Edit/1", wait_until="load")
     employee_page = visible_text(page)
@@ -354,6 +410,18 @@ def exercise_org(browser, org, others):
         for other in others:
             if other["id"] != org["id"] and "products.Add" in other["grants"]:
                 assert other["name"] + " Browser Product" not in listing
+        if "departments.View" in org["grants"]:
+            page.goto(BASE + "/Departments/Index", wait_until="load")
+            listing = visible_text(page)
+            for other in others:
+                if other["id"] != org["id"] and "departments.Add" in other["grants"]:
+                    assert other["name"] + " Desk" not in listing
+        if "stores.View" in org["grants"]:
+            page.goto(BASE + "/Locations/Index", wait_until="load")
+            listing = visible_text(page)
+            for other in others:
+                if other["id"] != org["id"] and "stores.Add" in other["grants"]:
+                    assert other["name"] + " Store" not in listing
     else:
         session = page.request.get(BASE + "/InventoryMobile/Session")
         assert session.status == 200, session.status
@@ -419,7 +487,14 @@ def main():
         default_text = visible_text(default_page)
         assert "Default Product" in default_text
         assert "ABCDEFGH Browser Product" not in default_text
-        print("Shared browser onboarding, isolation, mobile, block, renewal and default admin PASS")
+        default_page.goto(BASE + "/Departments/Index", wait_until="load")
+        assert "ABCDEFGH Desk" not in visible_text(default_page)
+        default_page.goto(BASE + "/Locations/Index", wait_until="load")
+        assert "ABCDEFGH Store" not in visible_text(default_page)
+
+        change_password(browser, "abcdefghadmin", ORGS[3]["password"], "Abcdefgh-Admin-Pass-2027")
+        change_password(browser, "default-admin", default_password, "DefaultAdmin#2027")
+        print("Shared browser onboarding, isolation, mobile, block, renewal, password change and default admin PASS")
         browser.close()
 
 

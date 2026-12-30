@@ -175,6 +175,21 @@ if ([string](Scalar $db 'SELECT Name FROM dbo.Product WHERE Id=1') -eq 'Default 
 Set-Tenant $db 'abcd'
 if ([int](Scalar $db 'SELECT Id FROM dbo.Product WHERE Name=''abcd Product''') -ne 1) { throw 'ABCD product id was not reused independently' }
 
+# Departments and stores are tenant-scoped, including EF-style Id-only updates and deletes.
+Set-Tenant $db 'abc'
+Exec $db "INSERT dbo.Department(Id,Name,TenantId) VALUES(2,'ABC Desk','abc')"
+Exec $db "INSERT dbo.Location(Id,Name,TenantId) VALUES(2,'ABC Store','abc')"
+if ([int](Scalar $db 'SELECT COUNT(*) FROM dbo.Department') -ne 2) { throw 'ABC department count was wrong' }
+Set-Tenant $db 'abcd'
+if ([string](Scalar $db "SELECT Name FROM dbo.Department WHERE Id=2")) { throw 'ABCD saw ABC department' }
+if ([string](Scalar $db "SELECT Name FROM dbo.Location WHERE Id=2")) { throw 'ABCD saw ABC store' }
+Exec $db "UPDATE dbo.Department SET Name='Hacked' WHERE Id=1"
+Exec $db "DELETE FROM dbo.Location WHERE Id=1"
+Set-Tenant $db 'abc'
+if ([string](Scalar $db 'SELECT Name FROM dbo.Department WHERE Id=1') -ne 'Administration') { throw 'ABCD updated ABC department through an Id-only write' }
+if ([string](Scalar $db 'SELECT Name FROM dbo.Location WHERE Id=1') -ne 'Main') { throw 'ABCD deleted ABC store through an Id-only delete' }
+if ([string](Scalar $db 'SELECT Name FROM dbo.Department WHERE Id=2') -ne 'ABC Desk') { throw 'ABC department was lost' }
+
 # Purchase report procedure is tenant-scoped.
 Set-Tenant $db 'abcdef'
 Exec $db "INSERT dbo.PO(Id,BillAmount,BillPaid,SupplierId,PurchaseReturn,TenantId) VALUES('PO-ABCDEF',10,0,1,0,'abcdef')"
@@ -243,5 +258,31 @@ Exec $ownerDb ([IO.File]::ReadAllText($rollback))
 if ([string](Scalar $ownerDb 'SELECT Name FROM dbo.Product WHERE Id=1') -ne 'Owner Product') { throw 'Rollback did not restore unfiltered reads' }
 Exec $ownerDb 'REVERT'
 $ownerDb.Close()
+
+# Extra legacy tables must fail the migration instead of remaining unfiltered.
+$master = Conn
+$id = Scalar $master "SELECT DB_ID('InventorySharedExtraQA')"
+if ($id -isnot [DBNull] -and $id) {
+  Exec $master 'ALTER DATABASE InventorySharedExtraQA SET SINGLE_USER WITH ROLLBACK IMMEDIATE'
+  Exec $master 'DROP DATABASE InventorySharedExtraQA'
+}
+Exec $master 'CREATE DATABASE InventorySharedExtraQA'
+$master.Close()
+$extra = Conn 'InventorySharedExtraQA'
+Exec $extra ([IO.File]::ReadAllText($fresh))
+Exec $extra 'CREATE TABLE dbo.LegacyExtra(Id int NOT NULL PRIMARY KEY)'
+$failed = $false
+try { Exec $extra ([IO.File]::ReadAllText($migrate)) } catch { $failed = $true }
+if (-not $failed) { throw 'Migration accepted an unhandled legacy table' }
+$extra.Close()
+
+# Rollback must refuse while another organization still has rows.
+$db = Conn 'InventorySharedQA'
+$refused = $false
+try { Exec $db ([IO.File]::ReadAllText($rollback)) } catch { $refused = $true }
+if (-not $refused) { throw 'Rollback dropped row-level security while other organizations still existed' }
+Set-Tenant $db 'abc'
+if ([string](Scalar $db 'SELECT Name FROM dbo.Product WHERE Id=1') -ne 'abc Product') { throw 'Refused rollback changed tenant isolation' }
+$db.Close()
 
 Write-Output 'Shared tenancy isolation, reports, pooling, default admin, db_owner switch-on, rollback, block and renewal checks passed for ABC, ABCD, ABCDEF and ABCDEFGH.'

@@ -16,6 +16,19 @@ INSERT @tables(Name) VALUES
  ('Customer'),('Department'),('Employee'),('Location'),('MyBusinessInfo'),
  ('Payment'),('PO'),('POD'),('Product'),('SO'),('SOD'),('Supplier');
 
+IF EXISTS (
+    SELECT 1 FROM sys.tables t
+    WHERE t.is_ms_shipped = 0
+      AND t.name NOT IN ('Customer','Department','Employee','Location','MyBusinessInfo','Payment','PO','POD','Product','SO','SOD','Supplier','InventoryOrg','InventoryPolicy','InventoryDirectory')
+)
+    THROW 51012, 'Switch-on refused: an unhandled table is not covered by row-level security.', 1;
+
+IF EXISTS (
+    SELECT 1 FROM @tables x
+    WHERE COL_LENGTH('dbo.' + x.Name, 'TenantId') IS NULL
+)
+    THROW 51013, 'Switch-on refused: a business table is missing TenantId. Run Migrate-SharedTenancy.sql first.', 1;
+
 DECLARE @name sysname, @sql nvarchar(max);
 DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT Name FROM @tables;
 OPEN c;

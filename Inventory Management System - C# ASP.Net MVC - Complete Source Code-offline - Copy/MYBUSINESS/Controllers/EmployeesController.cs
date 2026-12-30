@@ -89,6 +89,15 @@ namespace MYBUSINESS.Controllers
             
             Employee CurrentUser = (Employee)Session["CurrentUser"];
 
+            if (MYBUSINESS.CustomClasses.SharedTenancy.Enabled)
+            {
+                if (CurrentUser != null && CurrentUser.Login == userChanges.Login &&
+                    MYBUSINESS.CustomClasses.SharedTenancy.ChangePassword(CurrentUser.Login, oldPass, pass1, pass2))
+                    return RedirectToAction("Workspace", "UserManagement");
+                ViewBag.Error = "Password does not match";
+                return View(userChanges);
+            }
+
             if (CurrentUser.Login == userChanges.Login && CurrentUser.Password == Encryption.Encrypt(oldPass, "d3A#") && pass1 == pass2)
             {
                 userChanges.Id = CurrentUser.Id;

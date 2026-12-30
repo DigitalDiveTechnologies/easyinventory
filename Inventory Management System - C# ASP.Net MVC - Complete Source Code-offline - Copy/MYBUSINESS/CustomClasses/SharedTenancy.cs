@@ -280,6 +280,75 @@ namespace MYBUSINESS.CustomClasses
             return true;
         }
 
+        public static bool ChangePassword(string login, string oldPassword, string newPassword, string confirmation)
+        {
+            if (String.IsNullOrWhiteSpace(login) || oldPassword == null || newPassword == null ||
+                newPassword != confirmation || newPassword.Length < 1 || newPassword.Length > 128)
+                return false;
+            using (var db = Open())
+            {
+                string tenant;
+                using (var cmd = new SqlCommand("SELECT TenantId FROM dbo.InventoryDirectory WHERE Login=@login", db))
+                {
+                    cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
+                    tenant = cmd.ExecuteScalar() as string;
+                }
+                if (tenant == null) return false;
+
+                bool adminVerifier = false;
+                byte[] salt = null, verifier = null;
+                using (var cmd = new SqlCommand("SELECT AdminLogin, Salt, Verifier FROM dbo.InventoryOrg WHERE TenantId=@id", db))
+                {
+                    cmd.Parameters.Add("@id", SqlDbType.VarChar, 40).Value = tenant;
+                    using (var row = cmd.ExecuteReader())
+                    {
+                        if (row.Read() && String.Equals(row.GetString(0), login.Trim(), StringComparison.OrdinalIgnoreCase)
+                            && !row.IsDBNull(1) && !row.IsDBNull(2))
+                        {
+                            adminVerifier = true;
+                            salt = (byte[])row[1];
+                            verifier = (byte[])row[2];
+                        }
+                    }
+                }
+
+                if (adminVerifier)
+                {
+                    if (newPassword.Length < 14 || !FixedEquals(Derive(oldPassword, salt), verifier)) return false;
+                    var nextSalt = new byte[32];
+                    using (var random = RandomNumberGenerator.Create()) random.GetBytes(nextSalt);
+                    var nextVerifier = Derive(newPassword, nextSalt);
+                    using (var cmd = new SqlCommand(@"UPDATE dbo.InventoryOrg SET Salt=@salt, Verifier=@hash
+                        WHERE TenantId=@id AND AdminLogin=@login", db))
+                    {
+                        cmd.Parameters.Add("@salt", SqlDbType.Binary, 32).Value = nextSalt;
+                        cmd.Parameters.Add("@hash", SqlDbType.Binary, 32).Value = nextVerifier;
+                        cmd.Parameters.Add("@id", SqlDbType.VarChar, 40).Value = tenant;
+                        cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
+                        return cmd.ExecuteNonQuery() == 1;
+                    }
+                }
+
+                SetTenant(db, null, tenant);
+                using (var cmd = new SqlCommand("SELECT Password FROM dbo.Employee WHERE Login=@login AND TenantId=@id AND IsActive=1", db))
+                {
+                    cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
+                    cmd.Parameters.Add("@id", SqlDbType.VarChar, 40).Value = tenant;
+                    var stored = cmd.ExecuteScalar() as string;
+                    if (stored == null || stored != MYBUSINESS.Models.Encryption.Encrypt(oldPassword, "d3A#")) return false;
+                }
+                var encoded = MYBUSINESS.Models.Encryption.Encrypt(newPassword, "d3A#");
+                if (encoded == null || encoded.Length > 50) return false;
+                using (var cmd = new SqlCommand("UPDATE dbo.Employee SET Password=@password WHERE Login=@login AND TenantId=@id AND IsActive=1", db))
+                {
+                    cmd.Parameters.Add("@password", SqlDbType.VarChar, 50).Value = encoded;
+                    cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
+                    cmd.Parameters.Add("@id", SqlDbType.VarChar, 40).Value = tenant;
+                    return cmd.ExecuteNonQuery() == 1;
+                }
+            }
+        }
+
         public static bool TryLogin(string login, string password, out MYBUSINESS.Models.Employee employee, out string tenant)
         {
             employee = null;
