@@ -194,7 +194,16 @@ namespace MYBUSINESS.CustomClasses
         const string Key = "Inventory.Policy";
         public static bool Enabled
         {
-            get { return ConfigurationManager.AppSettings["Inventory.LicensingMode"] == "Managed"; }
+            get
+            {
+                var mode = ConfigurationManager.AppSettings["Inventory.LicensingMode"];
+                return mode == "Managed" || mode == "Shared";
+            }
+        }
+
+        public static bool Shared
+        {
+            get { return SharedTenancy.Enabled; }
         }
 
         // Explicit routing directory. Only authenticated server session state can select
@@ -207,6 +216,7 @@ namespace MYBUSINESS.CustomClasses
             var settings = ConfigurationManager.AppSettings;
             if (!Enabled || settings["Inventory.CustomerId"] != null || settings["Inventory.LicensePublicKey"] != null)
                 throw new ConfigurationErrorsException("Invalid managed mode.");
+            if (SharedTenancy.Enabled) return SharedTenancy.DirectoryMap();
             foreach (string key in settings.AllKeys.Where(k => k.StartsWith(Prefix, StringComparison.Ordinal)))
             {
                 string id = key.Substring(Prefix.Length);
@@ -252,7 +262,7 @@ namespace MYBUSINESS.CustomClasses
 
         public static string Connection()
         {
-            if (!Enabled) return "name=BusinessContext";
+            if (!Enabled || SharedTenancy.Enabled) return "name=BusinessContext";
             var id = SessionCustomer();
             // Controllers construct their EF context before MVC authorization.
             // EF never resolves a connection for an unauthenticated, denied action.
@@ -267,6 +277,7 @@ namespace MYBUSINESS.CustomClasses
 
         public static List<Policy> History(string id)
         {
+            if (SharedTenancy.Enabled) return SharedTenancy.History(id);
             string path = PathFor(id);
             if (TenantEnrollment.Enabled(id))
             {
@@ -398,11 +409,13 @@ namespace MYBUSINESS.CustomClasses
         public static bool Can(string grant)
         {
             var policy = HttpContext.Current.Items[Key] as Policy;
+            if (SharedTenancy.Enabled) return SharedTenancy.Can(grant);
             return !Enabled || (policy != null && policy.Has(grant));
         }
 
         public static bool Authorize(string controller, string action)
         {
+            if (SharedTenancy.Enabled) return SharedTenancy.Authorize(controller, action);
             var context = HttpContext.Current;
             if (!context.Request.IsSecureConnection) return false;
             if (controller == "UserManagement" && (action == "Login" || action == "Logout")) return true;

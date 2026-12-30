@@ -240,8 +240,11 @@
     <Compile Include="CustomClasses\TenantEnrollment.cs" />
     <Compile Include="CustomClasses\InventoryInvitation.cs" />
     <Compile Include="CustomClasses\CustomerJobs.cs" />
+    <Compile Include="CustomClasses\SharedTenancy.cs" />
     <Content Include="Views\SubscriptionAdmin\Managed.cshtml" />
+    <Content Include="Views\SubscriptionAdmin\Shared.cshtml" />
     <Content Include="Views\SubscriptionAdmin\Handoff.cshtml" />
+    <Content Include="Views\SubscriptionAdmin\SharedHandoff.cshtml" />
     <Content Include="Views\SubscriptionAdmin\Setup.cshtml" />
     <Content Include="Views\UserManagement\Workspace.cshtml" />
     <Compile Include="Controllers\SubscriptionAdminController.cs" />

@@ -1,0 +1,21 @@
+@model MYBUSINESS.CustomClasses.Invitation
+@{ Layout = null; }
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Inventory · Admin setup</title>
+<style>body{background:#eef3f7;color:#1c3549;font:1rem/1.55 system-ui;margin:0}main{background:white;margin:8vh auto;padding:2rem;max-width:30rem;border-radius:1rem}label{display:block;margin:1rem 0}input,button{box-sizing:border-box;width:100%;padding:.85rem;border:1px solid #789;border-radius:.4rem;font:inherit}button{background:#146458;color:white}a{color:#155c8c}</style>
+</head><body><main><small>Digital Dive Inventory</small>
+<h1>Customer created</h1>
+<p>@Model.Business · @ViewBag.Customer · @Model.Contact</p>
+@if (ViewBag.Accepted)
+{
+    <p>Mail relay accepted the invitation. Receipt is unconfirmed.</p>
+}
+else
+{
+    <p>Mail is off or delivery is unconfirmed. Copy this one-time setup link to a private channel. Anyone with this link can claim the admin account.</p>
+    <a id="private-link" href="@ViewBag.Link" rel="noreferrer">Copy private setup link using the link menu</a>
+}
+<p>The link expires after 30 minutes.</p>
+<a href="@Url.Action("Index")">Return to customers</a>
+</main></body></html>

@@ -10,13 +10,15 @@ on:
       - '**/ManagedInventory.cs'
       - '**/TenantEnrollment.cs'
       - '**/UserManagementController.cs'
+      - '**/SharedTenancy.cs'
       - 'tools/inventory-onboarding/**'
+      - 'tools/shared-tenancy/**'
 permissions:
   contents: read
 jobs:
   qa:
     if: github.event_name == 'push' || github.head_ref != 'feat/owner-signed-registry'
-    timeout-minutes: 20
+    timeout-minutes: 40
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +47,8 @@ jobs:
           python ./tools/inventory-onboarding/test_contract.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tools/inventory-onboarding/Test-Onboarding.ps1
+          ./tools/shared-tenancy/Test-SharedTenancy.ps1
+          ./tools/shared-tenancy/Test-SharedBrowser.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

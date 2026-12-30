@@ -41,6 +41,25 @@ namespace MYBUSINESS.Controllers
                 return View();
             }
 
+            if (SharedTenancy.Enabled)
+            {
+                try
+                {
+                    Employee employee;
+                    string tenant;
+                    if (!SharedTenancy.TryLogin(Login, Password, out employee, out tenant))
+                        return InvalidLogin();
+                    Session["Inventory.Customer"] = tenant;
+                    Session["CurrentUser"] = employee;
+                    return RedirectToAction("Workspace");
+                }
+                catch (System.Exception)
+                {
+                    Session.Clear();
+                    return InvalidLogin();
+                }
+            }
+
             if (!managed) return Authenticate(Login,Password,false);
             try { return Authenticate(Login,Password,true); }
             catch (System.Exception)

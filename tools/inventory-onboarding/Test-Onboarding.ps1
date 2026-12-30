@@ -29,10 +29,15 @@ if (-not $sqlTool) {
 }
 if (-not $sqlTool) { throw 'SQL Server LocalDB CLI not installed' }
 $sqlExe = if ($sqlTool.Source) { $sqlTool.Source } else { $sqlTool.FullName }
-& $sqlExe create InventoryQATemp
-if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' } # Fail before opening a connection
-& $sqlExe start InventoryQATemp
-if ($LASTEXITCODE -ne 0) { throw 'Cannot start isolated LocalDB instance' }
+$localReady = $false
+for ($attempt = 1; $attempt -le 4; $attempt++) {
+  & $sqlExe create InventoryQATemp | Out-Host
+  & $sqlExe start InventoryQATemp | Out-Host
+  $info = & $sqlExe info InventoryQATemp | Out-String
+  if ($info -match 'State:\s+Running') { $localReady = $true; break }
+  Start-Sleep -Seconds (3 * $attempt)
+}
+if (-not $localReady) { throw 'Cannot start isolated LocalDB instance' }
 function SQL($db, $query, $login=$null, $cipher=$null) {
   $conn = [System.Data.SqlClient.SqlConnection]::new("Data Source=(localdb)\InventoryQATemp;Initial Catalog=$db;Integrated Security=True;MultipleActiveResultSets=True;Connect Timeout=20")
   try {
