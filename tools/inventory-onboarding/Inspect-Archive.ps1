@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:QA_HOST -ne 'github-hosted') { throw 'Hosted runner only' }
 $archive=Get-ChildItem X:\ -Filter bmsFresh.mdf -Recurse -File | Select-Object -First 1
 if (!$archive) { Write-Output 'ARCHIVE missing'; return }
-$folder=Join-Path $env:RUNNER_TEMP 'archive-metadata'
+$folder=Join-Path $env:LOCALAPPDATA 'archive-metadata'
 New-Item $folder -ItemType Directory | Out-Null
 $copy=Join-Path $folder 'schema.mdf'
 Copy-Item -LiteralPath $archive.FullName -Destination $copy
@@ -11,6 +11,9 @@ function Metadata([string]$database,[string]$query) {
   $db=New-Object System.Data.SqlClient.SqlConnection("Server=(localdb)\InventoryMetadata;Database=$database;Integrated Security=True;Connect Timeout=15")
   try {
     $db.Open()
+    $db.add_InfoMessage({param($sender,$info)
+      foreach ($notice in $info.Errors) { [Console]::WriteLine(("ARCHIVE engine status "+$notice.Number)) }
+    })
     $cmd=$db.CreateCommand()
     $cmd.CommandText=$query
     $r=$cmd.ExecuteReader()
@@ -55,6 +58,7 @@ try {
     if ($issue.Message -match 'not cleanly shut down|open transactions|no checkpoint|log cannot be rebuilt|cannot be rebuilt|was not shut down cleanly') { Write-Output 'ARCHIVE log reconstruction unavailable' }
   }
   Write-Output "ARCHIVE failed $stage $($_.Exception.GetBaseException().Number)"
+  throw 'Disposable metadata verification incomplete'
 } finally {
   & SqlLocalDB.exe stop InventoryMetadata -k | Out-Null
   & SqlLocalDB.exe delete InventoryMetadata | Out-Null
