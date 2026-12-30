@@ -15,7 +15,8 @@ def exercise_business(page,base,db,out):
         result=page.goto(base+route,timeout=30000)
         assert result.ok,(route,page.title())
     def choose(field, value):
-        page.locator(field).press_sequentially(value,delay=45)
+        page.locator(field).click()
+        page.locator(field).press_sequentially(value,delay=80)
         page.locator('.ui-autocomplete:visible .ui-menu-item').first.click()
     def fill(field,value):
         page.fill('#'+field,str(value))
@@ -32,7 +33,14 @@ def exercise_business(page,base,db,out):
         submit=page.locator('#CreateSO' if sale else '#CreatePO')
         visit('/'+prefix+'/Create?IsReturn='+str(returned).lower())
         choose('#customer' if sale else '#supplier','River' if sale else 'Supplier QA')
-        line(0,qty)
+        assert page.evaluate("window.products.some(p=>p[1]=='DEMO Widget')"), "Product not in order catalog"
+        if sale and not returned:
+            page.fill('#posSearch','ABC-QA-1')
+            page.press('#posSearch','Enter')
+            assert page.input_value('#idn0')=='1'
+            fill('quantity0',qty)
+        else:
+            line(0,qty)
     def post(sale, stock, balance, paid, returned=False):
         assert submit.is_enabled(),page.locator('#order-message').text_content()
         table = 'SO' if sale else 'PO'
@@ -74,7 +82,7 @@ def exercise_business(page,base,db,out):
     write("/Products/Create",product.copy())
     write("/Products/Edit/1",dict(product,Remarks="Verified"))
     visit("/Products/Details/1")
-    assert query("SELECT Stock,Remarks FROM Product")==[(5,"Verified")]
+    assert query("SELECT Stock,Remarks,Name,Saleable FROM Product")==[(5,"Verified","DEMO Widget",True)]
     # No Delete action exists for these master records. Direct calls must not remove them.
     for area in ("Customers","Suppliers","Products"):
         assert page.request.post(base+"/"+area+"/Delete/1").status in (403,404,405)
