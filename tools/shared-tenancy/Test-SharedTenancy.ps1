@@ -10,8 +10,15 @@ function Find-SqlLocalDB {
 }
 
 $localdb = Find-SqlLocalDB
-& $localdb create SharedTenantQA | Out-Null
-& $localdb start SharedTenantQA | Out-Null
+$localReady = $false
+for ($attempt = 1; $attempt -le 4; $attempt++) {
+  & $localdb create SharedTenantQA | Out-Host
+  & $localdb start SharedTenantQA | Out-Host
+  $info = & $localdb info SharedTenantQA | Out-String
+  if ($info -match 'State:\s+Running') { $localReady = $true; break }
+  Start-Sleep -Seconds (3 * $attempt)
+}
+if (-not $localReady) { throw 'Cannot start isolated LocalDB instance' }
 
 function Conn([string]$db = 'master') {
   $c = New-Object System.Data.SqlClient.SqlConnection "Data Source=(localdb)\SharedTenantQA;Initial Catalog=$db;Integrated Security=True;Connect Timeout=20"
