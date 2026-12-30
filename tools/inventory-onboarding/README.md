@@ -1,5 +1,7 @@
 # First customer admin in Managed Inventory
 
+For automated database creation from the owner form, see [Managed customer provisioning](PROVISIONING.md). The manual reservation procedure below remains available when automation is off.
+
 This is an opt-in path for one new admin in a **fresh, dedicated SQL database**. No migration, owner creation or configuration change happens at startup. Use the same Inventory site for both sign-ins. The signed-file dashboard retains Add and Renew under the existing owner sign-in. Uploading a signed license records dates only. It cannot create a customer login or activate service. Follow SAME-SITE-OWNER.md for the legacy workflow. Previously issued v1 tokens, existing Employee passwords and existing managed policies are not converted.
 
 ## Operator preparation

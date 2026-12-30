@@ -137,9 +137,8 @@ namespace MYBUSINESS.CustomClasses
             var folder=HttpContext.Current.Server.MapPath("~/App_Data/ManagedInventory");
             if (Directory.GetFiles(folder,"policy-"+j.Tenant+".bin*").Length!=0) return false;
             using (var db=Control())
-            using (var cmd=new SqlCommand(@"INSERT dbo.InventoryJob
-                (Job,Tenant,AdminLogin,Business,Contact,Package,TemplateRevision,Duration,Unit,Actor)
-                VALUES(@job,@tenant,@login,@business,@contact,@package,@version,@duration,@unit,@actor)",db))
+            using (var cmd=new SqlCommand(@"EXEC dbo.RequestInventoryJob
+                @job,@tenant,@login,@business,@contact,@package,@version,@duration,@unit,@actor",db))
             {
                 cmd.Parameters.AddWithValue("@job",j.Job);
                 cmd.Parameters.AddWithValue("@tenant",j.Tenant);

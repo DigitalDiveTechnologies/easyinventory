@@ -40,3 +40,14 @@ END');
 EXEC(N'CREATE PROCEDURE dbo.RetryInventoryJob @job uniqueidentifier AS
     UPDATE dbo.InventoryJob SET State=''Pending'',Changed=SYSUTCDATETIME()
     WHERE Job=@job AND State=''Failed''');
+
+EXEC(N'CREATE PROCEDURE dbo.RequestInventoryJob
+    @job uniqueidentifier,@tenant varchar(40),@login varchar(50),@business nvarchar(120),@contact varchar(254),
+    @package varchar(20),@version int,@duration int,@unit varchar(6),@actor nvarchar(128)
+AS
+BEGIN
+    IF @package NOT IN (''Basic'',''Standard'',''Premium'') OR @tenant COLLATE Latin1_General_100_BIN2 LIKE ''%[^a-z0-9_-]%''
+        THROW 51000,''Invalid request'',1;
+    INSERT dbo.InventoryJob(Job,Tenant,AdminLogin,Business,Contact,Package,TemplateRevision,Duration,Unit,Actor)
+        VALUES(@job,@tenant,@login,@business,@contact,@package,@version,@duration,@unit,@actor);
+END');
