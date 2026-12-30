@@ -42,6 +42,13 @@ class Local:
 def exercise(browser,page,base,out):
     db=connect()
     url=base+"/SubscriptionAdmin/Provision"
+    package=page.locator('.package[data-name="Premium"]')
+    package.locator('summary').click()
+    for grant in ('sales.Edit','products.Edit','customers.Edit','suppliers.Edit','payments.View','payments.Add',
+                  'payments.Edit','payments.Delete','stock.Print'):
+        package.locator('input[value="'+grant+'"]').check()
+    with page.expect_navigation():
+        package.locator('button').click()
     form=page.locator("#provision form").first
     token="__RequestVerificationToken"
     body={"operation":"Queue","business":"ABC","contact":"abc@example.invalid","tenant":"abc",
@@ -60,7 +67,7 @@ def exercise(browser,page,base,out):
     for field in ("business","contact","tenant","login"):
         form.locator("[name="+field+"]").fill(body[field])
     plan=form.locator("[name=plan]")
-    body["plan"]=plan.locator('option[value^="Basic:"]').first.get_attribute("value")
+    body["plan"]=plan.locator('option[value^="Premium:"]').first.get_attribute("value")
     plan.select_option(body["plan"])
     assert "products.View" in form.locator("output").inner_text()
     page.screenshot(path=str(out.with_name("create-customer.png")))
@@ -100,7 +107,7 @@ def exercise(browser,page,base,out):
     with guest.expect_navigation():
         guest.locator('button[type=submit],input[type=submit]').first.click()
     assert "Workspace" in guest.url
-    assert guest.request.get(base+"/SOSR/Index").status==403
+    assert guest.request.get(base+"/Departments/Index").status==403
     products=guest.request.get(base+"/Products/Index?customer=qa-license-01")
     assert products.status==200 and "QA Mobile" not in products.text(),products.status
     assert tenant.execute("SELECT COUNT(*) FROM dbo.Employee WHERE Id=1 AND IsActive=1").fetchval()==1
@@ -110,6 +117,9 @@ def exercise(browser,page,base,out):
     page.locator("#abc").scroll_into_view_if_needed()
     page.screenshot(path=str(out.with_name("abc-ready.png")))
     print("Provision PASS: owner form, CSRF, duplicate reservations, capacity retry, concurrent claims, data-free schema, ABC setup, one month, login and isolation")
+    from fresh_business import exercise_business
+    exercise_business(guest,base,tenant,out)
+    assert connect("InventoryLicenseQA01").execute("SELECT COUNT(*) FROM Product WHERE Name='DEMO Widget'").fetchval()==0
     for fault in ("lost","wrong","partial","crash"):
         send(tenant=fault,login=fault+".fixture")
         provider=Local(fault)

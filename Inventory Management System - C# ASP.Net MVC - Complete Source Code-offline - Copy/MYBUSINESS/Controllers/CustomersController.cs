@@ -22,7 +22,7 @@ namespace MYBUSINESS.Controllers
         }
 
         // GET: Customers/Details/5
-        public ActionResult Details(decimal id)
+        public ActionResult Details(int? id)
         {
             if (id == null)
             {
@@ -78,7 +78,7 @@ namespace MYBUSINESS.Controllers
         }
 
         // GET: Customers/Edit/5
-        public ActionResult Edit(decimal id)
+        public ActionResult Edit(int? id)
         {
             if (id == null)
             {

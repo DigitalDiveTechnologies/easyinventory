@@ -21,7 +21,16 @@ try {
   & SqlLocalDB.exe create InventoryMetadata -s | Out-Null
   if ($LASTEXITCODE) { throw 'LocalDB startup' }
   $stage='attach'
+  $matched=Get-ChildItem -LiteralPath $archive.Directory.FullName -File -Filter 'bmsFresh*.ldf'
+  Write-Output ("ARCHIVE log-count "+@($matched).Count)
+  (Get-Item -LiteralPath $copy).IsReadOnly=$false
+  if (@($matched).Count -eq 1) {
+    $ldf=Join-Path $folder 'schema_log.ldf'
+    Copy-Item -LiteralPath $matched.FullName -Destination $ldf
+    Metadata master "CREATE DATABASE InventoryArchive ON (FILENAME=N'$copy'),(FILENAME=N'$ldf') FOR ATTACH"
+  } else {
   Metadata master "CREATE DATABASE InventoryArchive ON (FILENAME=N'$($copy.Replace("'","''"))') FOR ATTACH_REBUILD_LOG"
+  }
   Metadata master 'ALTER DATABASE InventoryArchive SET READ_ONLY WITH ROLLBACK IMMEDIATE'
   $stage='metadata'
   $scope="('Customer','Department','Employee','Location','MyBusinessInfo','Payment','PO','POD','Product','SO','SOD','Supplier')"
@@ -40,6 +49,10 @@ try {
     foreach ($line in ($clean -split "\r?\n")) { if ($line.Trim()) { Write-Output "DEFINITION $proc $($line.Trim())" } }
   }
 } catch {
+  foreach ($issue in $_.Exception.GetBaseException().Errors) {
+    Write-Output ("ARCHIVE SQL code "+$issue.Number)
+    if ($issue.Message -match 'not cleanly shut down|open transactions|no checkpoint|log cannot be rebuilt|cannot be rebuilt|was not shut down cleanly') { Write-Output 'ARCHIVE log reconstruction unavailable' }
+  }
   Write-Output "ARCHIVE failed $stage $($_.Exception.GetBaseException().Number)"
 } finally {
   & SqlLocalDB.exe stop InventoryMetadata -k | Out-Null
