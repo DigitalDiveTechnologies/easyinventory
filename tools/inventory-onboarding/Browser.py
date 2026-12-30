@@ -53,6 +53,17 @@ def capture(mode, name, password, out):
             page.locator('button[type="submit"], input[type="submit"]').first.click()
         if mode=="managed":
             import os
+            if os.environ.get("QA_INVALID")=="binding":
+                for n in (1,2):
+                    p=browser.new_context(ignore_https_errors=True).new_page()
+                    p.goto(base+"/UserManagement/Login")
+                    p.fill("#Login",f"qa-admin-0{n}")
+                    p.fill("#Password",os.environ["QA_B"])
+                    with p.expect_navigation():
+                        p.locator('button[type=submit],input[type=submit]').first.click()
+                    assert "Login" in p.url and p.request.get(base+"/UserManagement/Workspace").status==403
+                print("Enrollment PASS: copied verifier and changed employee rights denied")
+                return
             if os.environ.get("QA_INVALID")=="expired":
                 assert "Expired · read-only" in page.locator("#qa-license-02").inner_text()
                 p=browser.new_context(ignore_https_errors=True).new_page()

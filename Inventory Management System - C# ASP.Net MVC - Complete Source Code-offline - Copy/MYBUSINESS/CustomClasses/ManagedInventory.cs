@@ -153,6 +153,7 @@ namespace MYBUSINESS.CustomClasses
         public string Package { get; set; }
         public string PackageGrants { get; set; }
         // Only policies issued by invitation carry a grace period.
+        public string CredentialBinding { get; set; }
         public int? GraceDays { get; set; }
         public string Business { get; set; }
         public string Contact { get; set; }
@@ -269,8 +270,11 @@ namespace MYBUSINESS.CustomClasses
                     throw new InvalidOperationException("Existing license cannot be enrolled.");
                 }
                 catch (FileNotFoundException) { }
-                var payload = TenantEnrollment.Read(id);
-                return payload == null ? new List<Policy>() : DecodeHistory(id, payload);
+                int revision;
+                var payload = TenantEnrollment.Read(id, out revision);
+                var policies = payload == null ? new List<Policy>() : DecodeHistory(id, payload);
+                if (policies.Count != revision) throw new InvalidDataException("Enrollment revision mismatch.");
+                return policies;
             }
             byte[] bytes;
             try
@@ -314,6 +318,7 @@ namespace MYBUSINESS.CustomClasses
                 var now = DateTimeOffset.UtcNow;
                 var next = new Policy { Schema = 1, Customer = id, Revision = revision + 1,
                     Business = old == null ? null : old.Business, Contact = old == null ? null : old.Contact,
+                    CredentialBinding = old == null ? null : old.CredentialBinding,
                     GraceDays = old == null ? null : old.GraceDays,
                     Package = old == null ? null : old.Package,
                     PackageGrants = old == null ? null : old.PackageGrants,
@@ -398,6 +403,7 @@ namespace MYBUSINESS.CustomClasses
             if (id == null) return false;
             var policy = History(id).LastOrDefault();
             if (policy == null || !policy.AllowsMethod(context.Request.HttpMethod)) return false;
+            if (TenantEnrollment.Enabled(id) && !TenantEnrollment.CurrentAdmin(id)) return false;
             context.Items[Key] = policy;
             if (controller == "UserManagement" && action == "Workspace") return true;
             // Native mobile reads use the same tenant and exact license ceilings.

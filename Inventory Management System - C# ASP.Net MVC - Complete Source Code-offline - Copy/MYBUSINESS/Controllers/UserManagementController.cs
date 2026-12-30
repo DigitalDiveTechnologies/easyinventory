@@ -41,6 +41,17 @@ namespace MYBUSINESS.Controllers
                 return View();
             }
 
+            if (!managed) return Authenticate(Login,Password,false);
+            try { return Authenticate(Login,Password,true); }
+            catch (System.Exception)
+            {
+                Session.Clear();
+                return InvalidLogin();
+            }
+        }
+
+        private ActionResult Authenticate(string Login, string Password, bool managed)
+        {
             string id = null;
             if (managed)
             {
@@ -48,12 +59,13 @@ namespace MYBUSINESS.Controllers
                     return InvalidLogin();
             }
             bool enrolled = managed && TenantEnrollment.Enabled(id);
-            if (enrolled && !TenantEnrollment.Verify(id, Login, Password)) return InvalidLogin();
+            if (enrolled && !TenantEnrollment.Verify(id, Login, Password, ManagedInventory.History(id).LastOrDefault()))
+                return InvalidLogin();
             var encrypted = enrolled ? TenantEnrollment.Marker : Encryption.Encrypt(Password, "d3A#");
             using (var db = managed ? new BusinessContext("name=Inventory." + id) : new BusinessContext())
             {
                 var employee = db.Employees.FirstOrDefault(e => e.Login == Login && e.Password == encrypted);
-                if (employee == null || (enrolled && employee.Id != 1)) return InvalidLogin();
+                if (employee == null || (enrolled && (employee.Id != 1 || employee.Password != TenantEnrollment.Marker))) return InvalidLogin();
                 if (managed)
                 {
                     var policy = ManagedInventory.History(id).LastOrDefault();

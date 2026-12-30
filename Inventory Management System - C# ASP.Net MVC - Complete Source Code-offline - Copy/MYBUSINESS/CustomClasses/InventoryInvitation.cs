@@ -186,23 +186,37 @@ namespace MYBUSINESS.CustomClasses
                 policy.Expiry = (draft.Unit == "days" ? now.AddDays(draft.Amount) :
                     draft.Unit == "months" ? now.AddMonths(draft.Amount) : now.AddYears(draft.Amount)).ToUnixTimeSeconds();
                 policy.Event += " · accepted by " + ReservedLogin(id);
-                var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new[] {policy}));
-                Store(id,0,bytes,password,token,policy);
+                Store(id,0,null,password,token,policy);
                 return true;
             }
         }
 
-        // Operator transport consumes only due Pending rows, keyed by tenant/revision/kind.
+        // The worker reads a projection constrained by the exact committed policy blob.
+        // Permission-only changes keep the original reminder schedule.
         static void Schedule(SqlCommand cmd, Policy policy)
         {
-            if (policy.Revision > 1 && !policy.Event.StartsWith("Renew") &&
-                policy.Event != "Block" && policy.Event != "Unblock") return;
-            cmd.CommandText = "UPDATE dbo.InventoryNotice SET Status='Cancelled' WHERE Status='Pending' AND Kind<>'Activated'";
-            cmd.ExecuteNonQuery();
-            if (policy.Blocked) return;
+            bool reschedule = policy.Revision == 1 || policy.Event.StartsWith("Renew",StringComparison.Ordinal)
+                || policy.Event == "Block" || policy.Event == "Unblock";
             cmd.Parameters.AddWithValue("@expiry",policy.End.UtcDateTime);
             cmd.Parameters.AddWithValue("@recipient",policy.Contact);
             cmd.Parameters.AddWithValue("@grace",policy.GraceDays.Value);
+            cmd.Parameters.AddWithValue("@pin",CatalogId(policy.Customer));
+            cmd.Parameters.AddWithValue("@suspended",policy.Blocked);
+            cmd.Parameters.AddWithValue("@reset",reschedule);
+            cmd.CommandText = policy.Revision == 1 ?
+                @"INSERT dbo.InventoryDelivery
+                  (Slot,Catalog,Tenant,PolicyRevision,ScheduleRevision,PolicyDigest,Recipient,ExpiryUtc,GraceDays,Suspended)
+                  VALUES(1,@pin,@id,1,1,HASHBYTES('SHA2_256',@bytes),@recipient,@expiry,@grace,@suspended)" :
+                @"UPDATE dbo.InventoryDelivery SET PolicyRevision=@revision+1,
+                  ScheduleRevision=CASE WHEN @reset=1 THEN @revision+1 ELSE ScheduleRevision END,
+                  PolicyDigest=HASHBYTES('SHA2_256',@bytes), Recipient=@recipient,
+                  ExpiryUtc=@expiry, GraceDays=@grace, Suspended=@suspended
+                  WHERE Slot=1 AND Catalog=@pin AND Tenant=@id AND PolicyRevision=@revision";
+            if (cmd.ExecuteNonQuery()!=1) throw new InvalidOperationException("Delivery projection conflict.");
+            if (!reschedule) return;
+            cmd.CommandText = "UPDATE dbo.InventoryNotice SET Status='Cancelled' WHERE Status='Pending'";
+            cmd.ExecuteNonQuery();
+            if (policy.Blocked) return;
             cmd.CommandText = @"INSERT dbo.InventoryNotice(Revision,Kind,Recipient,DueUtc,ExpiryUtc)
                 SELECT @revision+1,kind,@recipient,due,@expiry FROM (VALUES
                 ('Activated',SYSUTCDATETIME()),('SevenDays',DATEADD(day,-7,@expiry)),

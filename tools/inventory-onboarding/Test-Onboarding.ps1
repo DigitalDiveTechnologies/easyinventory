@@ -341,7 +341,13 @@ msbuild $project[0].FullName `
     SQL $f.Db "IF (SELECT COUNT(*) FROM dbo.Employee)<>1 OR NOT EXISTS(SELECT 1 FROM dbo.Employee WHERE Login='$($f.Admin)' AND Password='!managed-v1' AND IsActive=1 AND EmployeeTypeId=1 AND RightId=1) THROW 51000,'Wrong employee',1"
   }
   SQL $fixtures[2].Db "IF EXISTS(SELECT 1 FROM dbo.Employee) THROW 51000,'Unexpected write',1"
+  SQL $fixtures[0].Db "IF EXISTS(SELECT 1 FROM dbo.InventoryNotice WHERE Kind='Activated' AND Status<>'Cancelled') THROW 51000,'Stale activation',1"
   Owner-Screenshot $false
+  # Copying another tenant's verifier cannot confer its login. Role drift also fails closed.
+  SQL $fixtures[0].Db "UPDATE dbo.InventoryEnrollment SET Salt=b.Salt,Verifier=b.Verifier FROM InventoryLicenseQA02.dbo.InventoryEnrollment b"
+  SQL $fixtures[1].Db "UPDATE dbo.Employee SET RightId=2 WHERE Id=1"
+  Owner-Screenshot $true 'binding'
+  SQL $fixtures[1].Db "UPDATE dbo.Employee SET RightId=1 WHERE Id=1"
 
   # A second test build advances only Policy's evaluation time, never the OS or real data.
   # It uses the same ephemeral SQL catalogs and a separate bin copy. No deployment output.
@@ -365,6 +371,12 @@ msbuild $project[0].FullName `
     Owner-Screenshot $true 'expired'
     Remove-Item $published -Recurse -Force
   } finally { [IO.File]::WriteAllBytes($clockFile,$original) }
+  $compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
+  $worker=Join-Path $env:RUNNER_TEMP 'NoticeCheck.exe'
+  & $compiler /nologo /target:exe /r:System.Configuration.dll /main:DispatchTests "/out:$worker" (Join-Path $PSScriptRoot 'Dispatch.cs') (Join-Path $PSScriptRoot 'DispatchTests.cs')
+  if ($LASTEXITCODE) { throw 'Notice QA compile failed' }
+  & $worker
+  if ($LASTEXITCODE) { throw 'Notice QA failed' }
   Remove-Item $previousApp -Recurse -Force
 } finally {
   & $sqlExe stop InventoryQATemp -k | Out-Null
