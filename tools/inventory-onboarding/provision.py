@@ -21,6 +21,7 @@ def schema_hash():
 
 def claim(control):
     # Autocommit before any remote action. An abandoned attempt is never reclaimed.
+    control.timeout=30
     row=control.execute("""
         DECLARE @picked table (Job uniqueidentifier,Tenant varchar(40),AdminLogin varchar(50),
             Business nvarchar(120),Attempt uniqueidentifier,Package varchar(20));

@@ -75,10 +75,12 @@ def exercise(browser,page,base,out):
     with page.expect_navigation():
         page.locator(".job button[value=Retry]").click()
     providers=[Local(),Local()]
+    print("Provision fixture: concurrent claims started",flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         results=list(pool.map(lambda p:run(connect(),p),providers))
     assert sorted(results)==["Idle","Ready"] and sum(p.calls for p in providers)==1,results
     assert run(db,Local())=="Idle"
+    print("Provision fixture: verified Ready",flush=True)
     page.wait_for_selector("#private-link",timeout=30000)
     address=page.locator("#private-link").get_attribute("href")
     catalog=db.execute("SELECT Catalog FROM dbo.InventoryJob WHERE Tenant='abc'").fetchval()
