@@ -5,6 +5,7 @@
     Layout = null;
     var packages = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<PackageRevision>>)ViewBag.Packages;
     var issued = Model.Values.Where(v => v.Count > 0).Select(v => v.Last()).ToList();
+    var generations = (System.Collections.Generic.Dictionary<string,int>)ViewBag.Generations;
     var pending = (System.Collections.Generic.Dictionary<string,Invitation>)ViewBag.Pending;
 }
 @helper GrantGrid(string grants)
@@ -177,6 +178,7 @@
                     {
                         <div class="setup">
                             <strong>1 · @pair.Key / @reserved</strong>
+                            <input type="hidden" name="generation" value="@generations[pair.Key]" />
                             <input type="hidden" name="admin" value="@reserved" />
                             <p>Reserved admin login · Access starts only after setup.</p>
                             <div class="controls">

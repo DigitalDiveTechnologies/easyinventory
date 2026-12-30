@@ -68,7 +68,7 @@ def capture(mode, name, password, out):
                 assert p.request.get(base+"/InventoryMobile/Session").status==200
                 for path in ("/POPR/Create","/Customers/Create","/POPR/Index","/InventoryMobile/Session","/InventoryMobile/Stock"):
                     assert p.request.post(base+path).status in (403,404,405)
-                p.screenshot(path=str(Path(out).with_name("expired-workspace.png")) ,full_page=True)
+                p.screenshot(path=str(Path(out).with_name("expired-workspace.png")),full_page=True)
                 print("Read-only workspace, licensed read, denied web and mobile mutations PASS")
                 return
             if os.environ.get("QA_INVALID"):
@@ -77,7 +77,7 @@ def capture(mode, name, password, out):
                     token="__RequestVerificationToken"
                     rejected=page.request.post(base+"/SubscriptionAdmin/Manage",form={
                         token:owner_token,"operation":"CreateAdmin","revision":"0","customer":"qa-license-01",
-                        "admin":"qa-admin-01","business":"QA","contact":"qa@example.invalid","grace":"7","unit":"months","amount":"1","grant":"sales.View"},max_redirects=0)
+                        "admin":"qa-admin-01","generation":"0","business":"QA","contact":"qa@example.invalid","grace":"7","unit":"months","amount":"1","grant":"sales.View"},max_redirects=0)
                     assert rejected.status==503,rejected.status
                 print("Fail-closed directory check PASS:",os.environ["QA_INVALID"])
                 return
@@ -189,13 +189,15 @@ def managed_test(browser, page, base, out):
             box.locator('[name=contact]').fill(f"admin{n}@example.invalid")
         if n==2 and op=="CreateAdmin":
             assert "3 selected" in box.locator("output").inner_text()
-            page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True,
-                            mask=[box.locator('input[type=password]')])
+            page.screenshot(path=str(out.with_name("owner-selection.png")),full_page=True)
         if op!="CreateAdmin":
             submit(n,op)
             return
+        invite=box.locator('button[value=CreateAdmin]')
+        invite.scroll_into_view_if_needed()
+        assert invite.evaluate("b=>b.form.checkValidity()"),box.locator('input:invalid').evaluate_all("els=>els.map(el=>el.name)")
         with page.expect_navigation():
-            box.locator('button[value=CreateAdmin]').click()
+            invite.press("Enter")
         assert page.locator('#private-link').count()==1,page.title()[:100]
         address=page.locator('#private-link').get_attribute('href')
         page.get_by_text("Return to customers").click()
@@ -229,7 +231,7 @@ def managed_test(browser, page, base, out):
     # A disposable SQL trigger expires only the first invitation.
     endpoint=base+"/SubscriptionAdmin/Manage"
     payload={"customer":"qa-license-01","revision":"0","operation":"CreateAdmin",
-             "admin":"qa-admin-01","business":"QA","contact":"qa@example.invalid","grace":"7","unit":"months","amount":"1","grant":"sales.View"}
+             "admin":"qa-admin-01","generation":"0","business":"QA","contact":"qa@example.invalid","grace":"7","unit":"months","amount":"1","grant":"sales.View"}
     assert page.request.post(endpoint,form=payload).status>=400
     payload["__RequestVerificationToken"]=page.locator('input[name=__RequestVerificationToken]').first.input_value()
     for invalid in [{"grant":"sales.All"},{"grant":"sales.Add"},{"admin":"qa-admin-02"},
@@ -250,6 +252,7 @@ def managed_test(browser, page, base, out):
         section(1).locator('button[value=Revoke]').click()
     assert page.request.post(base+"/SubscriptionAdmin/Setup",form=old,max_redirects=0).status>=400
     assert page.locator(".license .status").all_inner_texts()==["Unissued","Unissued"]
+    assert page.request.post(endpoint,form=payload).status==503  # stale invitation after revocation
     edit(1,{"sales.View":True},"Issue")
     page.fill("#find","Business 1")
     assert section(1).is_visible() and not section(2).is_visible()

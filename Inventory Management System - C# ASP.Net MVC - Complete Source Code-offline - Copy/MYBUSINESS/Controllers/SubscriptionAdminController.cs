@@ -73,6 +73,8 @@ namespace MYBUSINESS.Controllers
                     ViewBag.Packages = PackageRevision.Names.ToDictionary(n => n, n => PackageRevision.History(n));
                     var customers = ManagedInventory.DirectoryMap().Values.Distinct()
                         .OrderBy(id => id).ToDictionary(id => id, id => ManagedInventory.History(id));
+                    ViewBag.Generations = customers.Where(x => x.Value.Count == 0 && TenantEnrollment.Enabled(x.Key))
+                        .ToDictionary(x => x.Key, x => TenantEnrollment.Generation(x.Key));
                     ViewBag.Pending = customers.Where(x => x.Value.Count == 0 && TenantEnrollment.Enabled(x.Key))
                         .ToDictionary(x => x.Key, x => TenantEnrollment.Pending(x.Key));
                     return View("Managed", customers);
@@ -123,7 +125,7 @@ namespace MYBUSINESS.Controllers
             if (!HasOwnerCookie(config)) return RedirectToAction("Login");
             try
             {
-                int revision, duration, grace;
+                int revision, duration, grace, generation;
                 if (!Int32.TryParse(Request.Form["revision"], out revision) ||
                     !ManagedInventory.DirectoryMap().Values.Contains(Request.Form["customer"]))
                     return new HttpStatusCodeResult(400);
@@ -141,6 +143,7 @@ namespace MYBUSINESS.Controllers
                 if (!onboarding && Request.Form["operation"] == "CreateAdmin") return new HttpStatusCodeResult(409);
                 Int32.TryParse(Request.Form["amount"], out duration);
                 var invite = new Invitation { Business = Request.Form["business"], Contact = Request.Form["contact"],
+                    Generation = Int32.TryParse(Request.Form["generation"],out generation) ? generation : -1,
                     Grace = Int32.TryParse(Request.Form["grace"],out grace) ? grace : -1 };
                 if (onboarding && (!invite.Valid() || Request.Form["newPassword"] != null)) return new HttpStatusCodeResult(400);
                 TempData["Result"] = ManagedInventory.Apply(Request.Form["customer"], revision,

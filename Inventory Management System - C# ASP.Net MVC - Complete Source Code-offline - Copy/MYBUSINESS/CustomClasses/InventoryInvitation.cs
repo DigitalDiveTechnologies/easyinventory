@@ -70,6 +70,7 @@ namespace MYBUSINESS.CustomClasses
         public Policy Plan { get; set; }
         public int Amount { get; set; }
         public string Unit { get; set; }
+        public int Generation { get; set; }
         public Guid Number { get; set; }
         public DateTime Deadline { get; set; }
         [ScriptIgnore] public string Token { get; set; }
@@ -94,6 +95,7 @@ namespace MYBUSINESS.CustomClasses
 
         internal static void Invite(string id, Invitation draft)
         {
+            if (draft.Generation < 0) throw new InvalidOperationException();
             var secret = new byte[32];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(secret);
             draft.Token = HttpServerUtility.UrlTokenEncode(secret);
@@ -107,10 +109,13 @@ namespace MYBUSINESS.CustomClasses
             using (var tx = db.BeginTransaction(IsolationLevel.Serializable))
             using (var cmd = Command(db,id,@"IF EXISTS (SELECT 1 FROM dbo.Employee WITH (TABLOCKX,HOLDLOCK))
                     THROW 51000,'Occupied tenant',1;
+                IF (SELECT COUNT(*) FROM dbo.InventoryInvite WITH (UPDLOCK,HOLDLOCK))<>@generation
+                    THROW 51000,'Stale invitation',1;
                 INSERT dbo.InventoryInvite (Invitation,Digest,Draft,Deadline,IssuedBy,State,ChangedBy)
                 SELECT @number,@digest,@draft,@deadline,@actor,'Pending',@actor FROM dbo.InventoryEnrollment
                 WITH (UPDLOCK,HOLDLOCK) WHERE Revision=0 AND " + Match,tx))
             {
+                cmd.Parameters.AddWithValue("@generation",draft.Generation);
                 cmd.Parameters.AddWithValue("@number",draft.Number);
                 cmd.Parameters.AddWithValue("@digest",digest);
                 cmd.Parameters.Add("@draft",SqlDbType.VarBinary,-1).Value=data;
@@ -121,13 +126,28 @@ namespace MYBUSINESS.CustomClasses
             }
         }
 
-        public static Invitation Pending(string id)
+        internal static int Generation(string id)
+        {
+            using (var db = Open(id))
+            using (var cmd = Command(db,id,"SELECT COUNT(*) FROM dbo.InventoryInvite"))
+                return (int)cmd.ExecuteScalar();
+        }
+
+        internal static Invitation Pending(string id, string token = null)
         {
             using (var db = Open(id))
             using (var cmd = Command(db,id,@"SELECT Draft,Digest FROM dbo.InventoryInvite WHERE State='Pending'"))
             using (var row = cmd.ExecuteReader())
             {
                 if (!row.Read()) return null;
+                if (token != null)
+                {
+                    var expected = (byte[])row[1];
+                    var actual = Digest(token);
+                    int difference = 0;
+                    for (int i=0; i<actual.Length; i++) difference |= expected[i] ^ actual[i];
+                    if (difference != 0) return null;
+                }
                 var data = MachineKey.Unprotect((byte[])row[0], InvitePurpose, id, CatalogId(id).ToString(),
                     ReservedLogin(id),Convert.ToBase64String((byte[])row[1]));
                 return new JavaScriptSerializer().Deserialize<Invitation>(Encoding.UTF8.GetString(data));
@@ -156,7 +176,7 @@ namespace MYBUSINESS.CustomClasses
             using (new FileStream(path,FileMode.OpenOrCreate,FileAccess.Write,FileShare.None))
             {
                 if (ManagedInventory.History(id).Count != 0) return false;
-                var draft = Pending(id);
+                var draft = Pending(id,token);
                 if (draft == null || !draft.Valid() || draft.Deadline.ToUniversalTime() <= DateTime.UtcNow) return false;
                 var policy = draft.Plan;
                 if (policy.Customer != id || policy.Revision != 1 || policy.Blocked ||

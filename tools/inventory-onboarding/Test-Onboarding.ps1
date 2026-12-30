@@ -296,7 +296,10 @@ msbuild $project[0].FullName `
   New-Item -Type Directory -Force $appData | Out-Null
   $configPath=Join-Path $app 'Web.config'
   $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
-  $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $app 'bin/MYBUSINESS.dll'))
+  # LoadFrom locks its files until PowerShell exits. Isolate the probe from both test sites.
+  $probeBin=Join-Path $env:RUNNER_TEMP 'inventory-probe-bin'
+  Copy-Item (Join-Path $app 'bin') $probeBin -Recurse
+  $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $probeBin 'MYBUSINESS.dll'))
   $probe=$assembly.CreateInstance('MYBUSINESS.CustomClasses.Policy')
   $probe.Expiry=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   if ($probe.Active) { throw 'Expiry must be exclusive' }
