@@ -296,7 +296,7 @@ msbuild $project[0].FullName `
   New-Item -Type Directory -Force $appData | Out-Null
   $configPath=Join-Path $app 'Web.config'
   $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
-  $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $app 'bin/MYBUSINESS.dll')))
+  $assembly=[Reflection.Assembly]::LoadFrom((Join-Path $app 'bin/MYBUSINESS.dll'))
   $probe=$assembly.CreateInstance('MYBUSINESS.CustomClasses.Policy')
   $probe.Expiry=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
   if ($probe.Active) { throw 'Expiry must be exclusive' }
@@ -339,6 +339,29 @@ msbuild $project[0].FullName `
   }
   SQL $fixtures[2].Db "IF EXISTS(SELECT 1 FROM dbo.Employee) THROW 51000,'Unexpected write',1"
   Owner-Screenshot $false
+
+  # A second test build advances only Policy's evaluation time, never the OS or real data.
+  # It uses the same ephemeral SQL catalogs and a separate bin copy. No deployment output.
+  if ($env:GITHUB_ACTIONS -ne 'true' -or $env:QA_HOST -ne 'github-hosted') { throw 'Hosted QA only' }
+  $clockFile=Join-Path $source 'CustomClasses/ManagedInventory.cs'
+  $original=[IO.File]::ReadAllBytes($clockFile)
+  try {
+    $sourceText=[IO.File]::ReadAllText($clockFile)
+    $shifted=$sourceText.Replace('End > DateTimeOffset.UtcNow;', 'End > DateTimeOffset.UtcNow.AddDays(45);').Replace('End.AddDays(GraceDays.Value) > DateTimeOffset.UtcNow','End.AddDays(GraceDays.Value) > DateTimeOffset.UtcNow.AddDays(45)')
+    if ($sourceText -eq $shifted) { throw 'Missing policy clock' }
+    [IO.File]::WriteAllText($clockFile,$shifted,[Text.Encoding]::UTF8)
+    msbuild $project[0].FullName /t:Rebuild /p:Configuration=Release /p:MvcBuildViews=false /verbosity:quiet
+    if ($LASTEXITCODE) { throw 'Expiry fixture build failed' }
+    $qaExpired=Join-Path $env:RUNNER_TEMP 'inventory-expired'
+    Copy-Item $app $qaExpired -Recurse
+    $app=$qaExpired
+    $appData=Join-Path $app 'App_Data'
+    $ownerConfig=Join-Path $appData 'InventoryOwnerPortal.json'
+    $configPath=Join-Path $app 'Web.config'
+    Copy-Item (Join-Path $source 'bin/MYBUSINESS.dll') (Join-Path $app 'bin/MYBUSINESS.dll') -Force
+    Owner-Screenshot $true 'expired'
+    Remove-Item $published -Recurse -Force
+  } finally { [IO.File]::WriteAllBytes($clockFile,$original) }
   Remove-Item $previousApp -Recurse -Force
 } finally {
   & $sqlExe stop InventoryQATemp -k | Out-Null

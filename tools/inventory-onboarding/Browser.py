@@ -53,6 +53,24 @@ def capture(mode, name, password, out):
             page.locator('button[type="submit"], input[type="submit"]').first.click()
         if mode=="managed":
             import os
+            if os.environ.get("QA_INVALID")=="expired":
+                assert "Expired · read-only" in page.locator("#qa-license-02").inner_text()
+                p=browser.new_context(ignore_https_errors=True).new_page()
+                p.goto(base+"/UserManagement/Login")
+                p.fill("#Login","qa-admin-02")
+                p.fill("#Password",os.environ["QA_B"])
+                with p.expect_navigation():
+                    p.locator('button[type=submit],input[type=submit]').first.click()
+                assert "Workspace" in p.url
+                assert p.request.get(base+"/POPR/Index").status==200
+                assert p.request.get(base+"/POPR/Create").status==403
+                assert p.request.get(base+"/SOSR/Index").status==403
+                assert p.request.get(base+"/InventoryMobile/Session").status==200
+                for path in ("/POPR/Create","/Customers/Create","/POPR/Index","/InventoryMobile/Session","/InventoryMobile/Stock"):
+                    assert p.request.post(base+path).status in (403,404,405)
+                p.screenshot(path=str(Path(out).with_name("expired-workspace.png")),full_page=True)
+                print("Read-only workspace, licensed read, denied web and mobile mutations PASS")
+                return
             if os.environ.get("QA_INVALID"):
                 assert "License status unavailable" in page.locator("body").inner_text()
                 if os.environ["QA_INVALID"] in ("existing","unprepared"):
