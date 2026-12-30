@@ -1,0 +1,362 @@
+{
+  "tables": {
+    "Customer": {
+      "fields": {
+        "Id": "int not null",
+        "Name": "varchar(50) null",
+        "Address": "varchar(100) null",
+        "Balance": "decimal(18,2) null",
+        "Remarks": "nchar(500) null",
+        "CreateDate": "datetime null",
+        "UpdateDate": "datetime null",
+        "bizId": "varchar(50) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Department": {
+      "fields": {
+        "Id": "int not null",
+        "Name": "varchar(50) null",
+        "Remarks": "nchar(500) null",
+        "CreateDate": "date null",
+        "UpdateDate": "date null",
+        "bizId": "varchar(50) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Employee": {
+      "fields": {
+        "Id": "int not null",
+        "FirstName": "varchar(50) null",
+        "LastName": "varchar(50) null",
+        "Gender": "varchar(50) null",
+        "Login": "varchar(50) not null",
+        "Password": "varchar(50) not null",
+        "Email": "varchar(50) null",
+        "EmployeeTypeId": "numeric(3,0) not null",
+        "RightId": "numeric(4,0) null",
+        "RankId": "tinyint null",
+        "DepartmentId": "int not null",
+        "Designation": "varchar(50) null",
+        "Probation": "tinyint null",
+        "RegistrationDate": "datetime null",
+        "Casual": "numeric(3,0) null",
+        "Earned": "numeric(3,0) null",
+        "IsActive": "numeric(2,0) null",
+        "CreateDate": "datetime null",
+        "UpdateDate": "datetime null",
+        "bizId": "varchar(50) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Location": {
+      "fields": {
+        "Id": "int not null",
+        "Name": "varchar(50) null",
+        "Remarks": "nchar(500) null",
+        "CreateDate": "date null",
+        "UpdateDate": "date null",
+        "bizId": "varchar(50) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "MyBusinessInfo": {
+      "fields": {
+        "Id": "decimal(18,0) not null",
+        "BizName": "nvarchar(500) null",
+        "BizAddress": "nvarchar(500) null",
+        "Mobile": "nvarchar(500) null",
+        "Email": "nvarchar(500) null",
+        "Website": "nvarchar(500) null",
+        "Tagline": "nvarchar(500) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "Payment": {
+      "fields": {
+        "Id": "int not null",
+        "SOId": "varchar(50) null",
+        "PaymentMethod": "varchar(50) null",
+        "PaymentAmount": "decimal(10,2) not null",
+        "ReceivedDate": "datetime not null",
+        "Remarks": "varchar(500) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "PO": {
+      "fields": {
+        "Id": "varchar(50) not null",
+        "POSerial": "int null",
+        "BillAmount": "decimal(18,2) not null",
+        "BillPaid": "decimal(18,2) not null",
+        "Discount": "decimal(18,2) null",
+        "Balance": "decimal(18,2) null",
+        "PrevBalance": "decimal(18,2) null",
+        "Date": "datetime null",
+        "PurchaseReturn": "bit null",
+        "SupplierId": "int null",
+        "PODId": "numeric(18,0) null",
+        "PurchaseOrderAmount": "decimal(18,2) null",
+        "PurchaseReturnAmount": "decimal(18,2) null",
+        "PurchaseOrderQty": "decimal(18,2) null",
+        "PurchaseReturnQty": "decimal(18,2) null",
+        "PaymentMethod": "nvarchar(100) null",
+        "PaymentDetail": "nvarchar(500) null",
+        "Remarks": "nvarchar(500) null",
+        "Remarks2": "nvarchar(500) null",
+        "EmployeeId": "int null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "POD": {
+      "fields": {
+        "Auto": "numeric(18,0) identity not null",
+        "POId": "varchar(50) null",
+        "PODId": "int null",
+        "ProductId": "int null",
+        "OpeningStock": "decimal(18,2) null",
+        "Quantity": "int null",
+        "PurchasePrice": "numeric(18,2) null",
+        "PerPack": "decimal(18,0) null",
+        "IsPack": "bit null",
+        "SaleType": "bit null",
+        "Remarks": "nvarchar(500) null"
+      },
+      "pk": [
+        "Auto"
+      ]
+    },
+    "Product": {
+      "fields": {
+        "Id": "int not null",
+        "Name": "varchar(500) null",
+        "PurchasePrice": "numeric(18,2) not null",
+        "SalePrice": "numeric(18,2) not null",
+        "Stock": "decimal(18,2) null",
+        "PerPack": "int null",
+        "totalPiece": "decimal(18,2) not null",
+        "Saleable": "bit not null",
+        "RackPosition": "varchar(100) null",
+        "SupplierId": "int not null",
+        "Image": "varchar(500) null",
+        "Remarks": "varchar(1000) null",
+        "BarCode": "varchar(100) null",
+        "ReOrder": "int null",
+        "LocationId": "int null",
+        "CreateDate": "datetime null",
+        "UpdateDate": "datetime null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "SO": {
+      "fields": {
+        "Id": "varchar(50) not null",
+        "SOSerial": "int null",
+        "BillAmount": "decimal(18,2) not null",
+        "BillPaid": "decimal(18,2) not null",
+        "Discount": "decimal(18,2) null",
+        "Balance": "decimal(18,2) null",
+        "PrevBalance": "decimal(18,2) null",
+        "Date": "datetime null",
+        "SaleReturn": "bit null",
+        "CustomerId": "int null",
+        "SODId": "numeric(18,0) null",
+        "SaleOrderAmount": "decimal(18,2) null",
+        "SaleReturnAmount": "decimal(18,2) null",
+        "SaleOrderQty": "decimal(18,2) null",
+        "SaleReturnQty": "decimal(18,2) null",
+        "Profit": "decimal(18,2) null",
+        "PaymentMethod": "nvarchar(100) null",
+        "PaymentDetail": "nvarchar(500) null",
+        "Remarks": "nvarchar(500) null",
+        "Remarks2": "nvarchar(500) null",
+        "EmployeeId": "int null"
+      },
+      "pk": [
+        "Id"
+      ]
+    },
+    "SOD": {
+      "fields": {
+        "Auto": "numeric(18,0) identity not null",
+        "SOId": "varchar(50) null",
+        "SODId": "int null",
+        "ProductId": "int null",
+        "OpeningStock": "decimal(18,2) null",
+        "Quantity": "int null",
+        "SalePrice": "numeric(18,2) null",
+        "PurchasePrice": "decimal(18,2) null",
+        "PerPack": "decimal(18,0) null",
+        "IsPack": "bit null",
+        "SaleType": "bit null",
+        "Profit": "decimal(18,2) null",
+        "Remarks": "nvarchar(500) null"
+      },
+      "pk": [
+        "Auto"
+      ]
+    },
+    "Supplier": {
+      "fields": {
+        "Id": "int not null",
+        "Name": "varchar(50) null",
+        "Address": "varchar(100) null",
+        "Balance": "decimal(10,2) null",
+        "CreateDate": "datetime null",
+        "UpdateDate": "datetime null",
+        "bizId": "varchar(50) null"
+      },
+      "pk": [
+        "Id"
+      ]
+    }
+  },
+  "relations": [
+    [
+      "Employee",
+      "DepartmentId",
+      "Department",
+      "Id"
+    ],
+    [
+      "Payment",
+      "SOId",
+      "SO",
+      "Id"
+    ],
+    [
+      "PO",
+      "EmployeeId",
+      "Employee",
+      "Id"
+    ],
+    [
+      "PO",
+      "SupplierId",
+      "Supplier",
+      "Id"
+    ],
+    [
+      "POD",
+      "POId",
+      "PO",
+      "Id"
+    ],
+    [
+      "POD",
+      "ProductId",
+      "Product",
+      "Id"
+    ],
+    [
+      "Product",
+      "LocationId",
+      "Location",
+      "Id"
+    ],
+    [
+      "Product",
+      "SupplierId",
+      "Supplier",
+      "Id"
+    ],
+    [
+      "SO",
+      "CustomerId",
+      "Customer",
+      "Id"
+    ],
+    [
+      "SO",
+      "EmployeeId",
+      "Employee",
+      "Id"
+    ],
+    [
+      "SOD",
+      "ProductId",
+      "Product",
+      "Id"
+    ],
+    [
+      "SOD",
+      "SOId",
+      "SO",
+      "Id"
+    ]
+  ],
+  "reports": {
+    "spPOReport": [
+      "Id",
+      "POSerial",
+      "PurchaseOrderQty",
+      "PurchaseReturnQty",
+      "Name",
+      "ProductName",
+      "PurchasePrice",
+      "Quantity",
+      "PerPack",
+      "IsPack",
+      "BizName",
+      "BizAddress",
+      "Mobile",
+      "Email",
+      "Website",
+      "Tagline",
+      "ItemTotal",
+      "SaleType",
+      "PurchaseOrderAmount",
+      "PurchaseReturnAmount",
+      "BillPaid",
+      "Discount",
+      "Balance",
+      "PrevBalance",
+      "Date",
+      "Remarks"
+    ],
+    "spSOReport": [
+      "Id",
+      "SOSerial",
+      "SaleOrderQty",
+      "SaleReturnQty",
+      "Name",
+      "ProductName",
+      "SalePrice",
+      "Quantity",
+      "PerPack",
+      "IsPack",
+      "BizName",
+      "BizAddress",
+      "Mobile",
+      "Email",
+      "Website",
+      "Tagline",
+      "ItemTotal",
+      "SaleType",
+      "SaleOrderAmount",
+      "SaleReturnAmount",
+      "BillPaid",
+      "Discount",
+      "Balance",
+      "PrevBalance",
+      "Date",
+      "Remarks"
+    ]
+  }
+}

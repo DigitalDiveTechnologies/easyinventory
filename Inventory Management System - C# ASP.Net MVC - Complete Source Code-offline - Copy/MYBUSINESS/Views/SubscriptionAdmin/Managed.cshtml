@@ -6,6 +6,7 @@
     var packages = (System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<PackageRevision>>)ViewBag.Packages;
     var issued = Model.Values.Where(v => v.Count > 0).Select(v => v.Last()).ToList();
     var generations = (System.Collections.Generic.Dictionary<string,int>)ViewBag.Generations;
+    var jobs = (System.Collections.Generic.List<CustomerJob>)ViewBag.Jobs;
     var pending = (System.Collections.Generic.Dictionary<string,Invitation>)ViewBag.Pending;
 }
 @helper GrantGrid(string grants)
@@ -70,7 +71,66 @@
         <button style="float:right">Sign out</button>
     }
     <h1>Managed licenses</h1>
-    <p>Choose a prepared customer, review the plan and invite the first admin. The term starts when they set their own password. No file transfer is needed.</p>
+    @if (CustomerJob.Enabled)
+    {
+        <section class="tablebox" id="provision">
+            <h2>Create a customer</h2>
+            <p>We’ll prepare a dedicated database and invite the first admin. The license starts when they choose a password. Keep this page open for the invitation.</p>
+            @using (Html.BeginForm("Provision","SubscriptionAdmin",FormMethod.Post))
+            {
+                @Html.AntiForgeryToken()
+                <div class="setup">
+                    <div class="controls">
+                        <label>Business name<input required name="business" maxlength="120" /></label>
+                        <label>Customer ID<input required name="tenant" pattern="[a-z][a-z0-9_\-]{1,39}" placeholder="abc" maxlength="40" /></label>
+                        <label>Admin login<input required name="login" minlength="3" maxlength="50" /></label>
+                        <label>Verified email<input type="email" required name="contact" maxlength="254" /></label>
+                    </div>
+                    <div class="controls">
+                        <label>Plan<select required name="plan">
+                            <option value="">Choose a saved package</option>
+                            @foreach (var name in PackageRevision.Names)
+                            {
+                                var p = packages[name].LastOrDefault();
+                                if (p != null)
+                                {
+                                    <option value="@(name+":"+p.Revision)" data-access="@p.Grants">@name · v@(p.Revision)</option>
+                                }
+                            }
+                        </select></label>
+                        <label>Duration<input type="number" required name="duration" min="1" value="1" /></label>
+                        <select name="unit" aria-label="License duration"><option>days</option><option selected>months</option><option>years</option></select>
+                    </div>
+                    <output>Save a template below before selecting a plan.</output>
+                    <p>Seven grace days, then read-only access. Review permissions before continuing.</p>
+                    <button name="operation" value="Queue">Create customer and license</button>
+                </div>
+            }
+            @foreach (var j in jobs)
+            {
+                var watch = (string)Session["Inventory.ProvisionWatch"] == j.Job.ToString();
+                var fresh = j.State=="Ready" && generations.ContainsKey(j.Tenant) && generations[j.Tenant]==0;
+                <div class="row job" data-id="@j.Tenant" data-watch="@(watch ? "yes" : "no")" data-state="@j.State">
+                    <strong>@j.Business · @j.Tenant</strong> <span class="status">@j.State</span>
+                    <span>@j.Admin · @j.Contact · @j.Package · @j.Duration @j.Unit</span>
+                    @if (j.State=="Failed" || fresh)
+                    {
+                        using (Html.BeginForm("Provision","SubscriptionAdmin",FormMethod.Post))
+                        {
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="job" value="@j.Job" />
+                            <button name="operation" value="@(fresh ? "Invite" : "Retry")">@(fresh ? "Finish invitation" : "Retry capacity check")</button>
+                        }
+                    }
+                    @if (j.State=="Reconcile" || (j.State=="Provisioning" && j.Changed < DateTime.UtcNow.AddMinutes(-10)))
+                    {
+                        <small>Operator review required. Do not submit again. Reference @j.Job</small>
+                    }
+                </div>
+            }
+        </section>
+    }
+    <p>For a manually prepared customer, review the plan and invite the first admin below. The term starts at setup.</p>
     @if (!Model.Any(pair => pair.Value.Count == 0 && TenantEnrollment.Enabled(pair.Key)))
     {
         <small>No new admin slots are ready. Ask your operator to prepare a dedicated tenant and reserve its login.</small>
@@ -231,6 +291,18 @@
     <p>Maximum per issue or renewal is 3650 days, 120 months or 10 years, with coverage limited to 20 years ahead.</p>
 </main>
 <script>
+var newPlan=document.querySelector('#provision select[name=plan]');
+if(newPlan) newPlan.addEventListener('change', function(){
+    document.querySelector('#provision output').textContent=this.selectedOptions[0].dataset.access || 'Choose a saved package';
+});
+var watching=document.querySelector('.job[data-watch=yes]');
+if(watching){
+    var finish=watching.querySelector('button[value=Invite]');
+    if(finish) finish.click();
+    else if(['Pending','Provisioning'].includes(watching.dataset.state) && !watching.querySelector('small')){
+        setTimeout(function(){if(!document.querySelector('input:focus,select:focus')) location.reload();},5000);
+    }
+}
 document.getElementById('find').addEventListener('input',function(){
     var query=this.value.trim().toLowerCase();
     document.querySelectorAll('.license').forEach(function(item){item.hidden=!item.dataset.search.toLowerCase().includes(query);});

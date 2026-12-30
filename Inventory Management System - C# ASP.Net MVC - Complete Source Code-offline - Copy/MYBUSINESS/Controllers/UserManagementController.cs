@@ -62,7 +62,7 @@ namespace MYBUSINESS.Controllers
             if (enrolled && !TenantEnrollment.Verify(id, Login, Password, ManagedInventory.History(id).LastOrDefault()))
                 return InvalidLogin();
             var encrypted = enrolled ? TenantEnrollment.Marker : Encryption.Encrypt(Password, "d3A#");
-            using (var db = managed ? new BusinessContext("name=Inventory." + id) : new BusinessContext())
+            using (var db = managed ? new BusinessContext(CustomerJob.Connection(id)) : new BusinessContext())
             {
                 var employee = db.Employees.FirstOrDefault(e => e.Login == Login && e.Password == encrypted);
                 if (employee == null || (enrolled && (employee.Id != 1 || employee.Password != TenantEnrollment.Marker))) return InvalidLogin();

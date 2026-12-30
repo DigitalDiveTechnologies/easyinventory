@@ -54,6 +54,7 @@ namespace MYBUSINESS.Controllers
             var config = Configuration();
             if (config == null) return HttpNotFound();
             if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+            Session.Remove("Inventory.ProvisionWatch");
             SetCookie("", DateTime.UtcNow.AddDays(-1));
             return RedirectToAction("Login");
         }
@@ -70,6 +71,7 @@ namespace MYBUSINESS.Controllers
             {
                 if (ManagedInventory.Enabled)
                 {
+                    ViewBag.Jobs = CustomerJob.All();
                     ViewBag.Packages = PackageRevision.Names.ToDictionary(n => n, n => PackageRevision.History(n));
                     var customers = ManagedInventory.DirectoryMap().Values.Distinct()
                         .OrderBy(id => id).ToDictionary(id => id, id => ManagedInventory.History(id));
@@ -117,6 +119,83 @@ namespace MYBUSINESS.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        public ActionResult Provision()
+        {
+            NoStore();
+            var config=Configuration();
+            if (!CustomerJob.Enabled || config==null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+            try
+            {
+                Guid key;
+                string operation=Request.Form["operation"];
+                if (operation=="Queue")
+                {
+                    int version, duration;
+                    var package=(Request.Form["plan"]??"").Split(':');
+                    if (package.Length!=2 || !Int32.TryParse(package[1],out version) ||
+                        !Int32.TryParse(Request.Form["duration"],out duration)) return new HttpStatusCodeResult(400);
+                    var job=new CustomerJob { Job=Guid.NewGuid(),Tenant=Request.Form["tenant"],
+                        Admin=Request.Form["login"],Business=Request.Form["business"],Contact=Request.Form["contact"],
+                        Package=package[0],Version=version,Unit=Request.Form["unit"],Duration=duration };
+                    if (!CustomerJob.Queue(job,config.Username))
+                    {
+                        TempData["Result"]="Check the unique customer ID, login, contact, saved package and duration.";
+                        return RedirectToAction("Index");
+                    }
+                    key=job.Job;
+                }
+                else
+                {
+                    if (!Guid.TryParse(Request.Form["job"],out key)) return new HttpStatusCodeResult(400);
+                    if (operation=="Retry") CustomerJob.Retry(key);
+                    else if (operation=="Invite")
+                    {
+                        Session.Remove("Inventory.ProvisionWatch");
+                        var job=CustomerJob.All().Single(j=>j.Job==key && j.State=="Ready");
+                        if (ManagedInventory.History(job.Tenant).Count!=0 || TenantEnrollment.Generation(job.Tenant)!=0)
+                            return RedirectToAction("Index");
+                        var plan=PackageRevision.History(job.Package).Last();
+                        if (plan.Revision!=job.Version)
+                        {
+                            TempData["Result"]="Package changed. Review the customer and invite from the prepared slot.";
+                            return RedirectToAction("Index");
+                        }
+                        var invite=new Invitation { Business=job.Business, Contact=job.Contact, Grace=7 };
+                        TempData["Result"]=ManagedInventory.Apply(job.Tenant,0,"Issue",plan.Grants.Split(','),
+                            job.Duration,job.Unit,config.Username,job.Package+":"+job.Version,job.Admin,invite);
+                        if (invite.Token!=null) return Handoff(job.Tenant,invite);
+                        return RedirectToAction("Index");
+                    }
+                    else return new HttpStatusCodeResult(400);
+                }
+                Session["Inventory.ProvisionWatch"]=key.ToString();
+                return RedirectToAction("Index");
+            }
+            catch (System.Data.SqlClient.SqlException ex)
+            {
+                if (ex.Number==2601 || ex.Number==2627)
+                {
+                    TempData["Result"]="Customer ID or admin login already reserved. Review the list.";
+                    return RedirectToAction("Index");
+                }
+                return Unavailable();
+            }
+            catch (Exception) { return Unavailable(); }
+        }
+
+        private ActionResult Handoff(string id, Invitation invite)
+        {
+            Response.Headers["Referrer-Policy"] = "no-referrer";
+            Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'";
+            var relative = Url.Action("Setup") + "#" + id + "." + invite.Token;
+            ViewBag.Accepted = TryNotify(invite.Contact,relative);
+            ViewBag.Link = relative;
+            return View("Handoff",invite);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult Manage()
         {
             NoStore();
@@ -150,15 +229,7 @@ namespace MYBUSINESS.Controllers
                     onboarding ? "Issue" : Request.Form["operation"], Request.Form.GetValues("grant"), duration,
                     Request.Form["unit"], config.Username, Request.Form["snapshot"], Request.Form["admin"],
                     invite);
-                if (invite.Token != null)
-                {
-                    Response.Headers["Referrer-Policy"] = "no-referrer";
-                    Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'";
-                    var relative = Url.Action("Setup") + "#" + id + "." + invite.Token;
-                    ViewBag.Accepted = TryNotify(invite.Contact,relative);
-                    ViewBag.Link = relative;
-                    return View("Handoff",invite);
-                }
+                if (invite.Token != null) return Handoff(id,invite);
                 return RedirectToAction("Index");
             }
             catch (ConfigurationErrorsException) { return Unavailable(); }
