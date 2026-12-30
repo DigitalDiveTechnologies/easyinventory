@@ -103,8 +103,11 @@ def create_org(page, org):
     page.fill("input[name=contact]", org["contact"])
     page.fill("input[name=duration]", "1")
     page.select_option("select[name=unit]", "months")
-    for box in page.locator("input[name=grant]").all():
+    form = page.locator("form[action*='CreateOrg']")
+    for box in form.locator("input[name=grant]").all():
         box.set_checked(box.get_attribute("value") in org["grants"])
+    checked = form.locator("input[name=grant]:checked").evaluate_all("els => els.map(e => e.value)")
+    assert checked == org["grants"], (org["id"], checked, org["grants"])
     with page.expect_navigation(wait_until="load", timeout=30000):
         page.get_by_role("button", name="Create customer and license").click()
     body = page.locator("body").inner_text()
@@ -133,6 +136,8 @@ def assert_status(page, path, expected):
 
 
 def create_named(page, path, fields):
+    status = page.request.get(BASE + path).status
+    assert status == 200, (path, status)
     page.goto(BASE + path, wait_until="load")
     for name, value in fields.items():
         locator = page.locator(f"[name='{name}']")
@@ -181,6 +186,8 @@ def exercise_org(browser, org, others):
         "summary.View": "Summary",
         "business.Edit": "My Business Info",
         "stock.View": "Stock Summary",
+        "customers.View": "Customers",
+        "suppliers.View": "Suppliers",
     }
     for grant, label in allowed.items():
         present = label in labels

@@ -11,6 +11,10 @@ subst X: (Get-Location).Path | Out-Null
 $project = @(Get-ChildItem X:\ -Recurse -File -Filter MYBUSINESS.csproj)
 if ($project.Count -ne 1) { throw 'Expected exactly one Inventory web application' }
 $source = $project[0].Directory.FullName
+$msbuildCmd = Get-Command msbuild -ErrorAction SilentlyContinue
+$msbuild = if ($msbuildCmd) { $msbuildCmd.Source } else { 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe' }
+& $msbuild $project[0].FullName /m /p:Configuration=Release /p:MvcBuildViews=false /nologo /verbosity:minimal
+if ($LASTEXITCODE) { throw 'Shared browser rebuild failed' }
 $app = Join-Path $env:RUNNER_TEMP 'inventory-shared-qa-web'
 if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 New-Item -ItemType Directory -Force $app | Out-Null
