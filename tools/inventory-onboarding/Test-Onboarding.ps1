@@ -16,6 +16,11 @@ $fixtures = @(
  @{ Id='qa-license-03'; Months=3; Admin='qa-admin-03'; Db='InventoryLicenseQA03' }
 )
 $process = $null
+$compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
+  $worker=Join-Path $env:RUNNER_TEMP 'NoticeCheck.exe'
+  & $compiler /nologo /target:exe /r:System.Configuration.dll /main:DispatchTests "/out:$worker" (Join-Path $PSScriptRoot 'Dispatch.cs') (Join-Path $PSScriptRoot 'DispatchTests.cs')
+  if ($LASTEXITCODE) { throw 'Notice QA compile failed' }
+
 $sqlTool = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
 if (-not $sqlTool) {
   $sqlTool = Get-ChildItem (Join-Path $env:ProgramFiles "Microsoft SQL Server") -Recurse -File -Filter SqlLocalDB.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -23,7 +28,7 @@ if (-not $sqlTool) {
 if (-not $sqlTool) { throw 'SQL Server LocalDB CLI not installed' }
 $sqlExe = if ($sqlTool.Source) { $sqlTool.Source } else { $sqlTool.FullName }
 & $sqlExe create InventoryQATemp
-if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' }
+if ($LASTEXITCODE -ne 0) { throw 'Cannot create isolated LocalDB instance' } # Fail before opening a connection
 & $sqlExe start InventoryQATemp
 if ($LASTEXITCODE -ne 0) { throw 'Cannot start isolated LocalDB instance' }
 function SQL($db, $query, $login=$null, $cipher=$null) {
@@ -371,10 +376,6 @@ msbuild $project[0].FullName `
     Owner-Screenshot $true 'expired'
     Remove-Item $published -Recurse -Force
   } finally { [IO.File]::WriteAllBytes($clockFile,$original) }
-  $compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
-  $worker=Join-Path $env:RUNNER_TEMP 'NoticeCheck.exe'
-  & $compiler /nologo /target:exe /r:System.Configuration.dll /main:DispatchTests "/out:$worker" (Join-Path $PSScriptRoot 'Dispatch.cs') (Join-Path $PSScriptRoot 'DispatchTests.cs')
-  if ($LASTEXITCODE) { throw 'Notice QA compile failed' }
   & $worker
   if ($LASTEXITCODE) { throw 'Notice QA failed' }
   Remove-Item $previousApp -Recurse -Force

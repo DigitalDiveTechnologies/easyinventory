@@ -48,6 +48,7 @@ public sealed class DispatchTests : ITransport
         if (Environment.GetEnvironmentVariable("QA_HOST")!="github-hosted") return 2;
         try
         {
+            Check(Dispatcher.Main(new string[0])==2); // no protected config means no dispatch
             pin=(Guid)SQL("SELECT service_broker_guid FROM sys.databases WHERE database_id=DB_ID()");
             Denied(pin,"qa-license-01");
             Denied(Guid.NewGuid(),Tenant);
@@ -55,13 +56,17 @@ public sealed class DispatchTests : ITransport
             Denied(pin,Tenant);
             SQL("UPDATE dbo.InventoryDelivery SET PolicyDigest=(SELECT HASHBYTES('SHA2_256',PolicyBytes) FROM dbo.InventoryEnrollment)");
             Check(calls==0);
+            // Simulate a worker lost immediately after its claim commit.
+            SQL("UPDATE dbo.InventoryNotice SET Status='Uncertain',Attempt=NEWID(),AttemptUtc=SYSUTCDATETIME() WHERE Kind='Activated'");
+            Check(Run()==Result.Empty && calls==0);
+            SQL("UPDATE dbo.InventoryNotice SET Status='Pending' WHERE Kind='Activated'");
             var a=Task.Factory.StartNew(Run);
             var b=Task.Factory.StartNew(Run);
             Task.WaitAll(a,b);
             Check(calls==1 && (a.Result==Result.Delivered || b.Result==Result.Delivered));
             Check(Run()==Result.Empty && calls==1);
             Check((string)SQL("SELECT Status FROM dbo.InventoryNotice WHERE Kind='Activated'")=="Delivered");
-            Console.WriteLine("Dispatch PASS: concurrent activation, duplicate, future, catalog, digest and tenant checks");
+            Console.WriteLine("Dispatch PASS: opt-in, durable crash claim, concurrent activation, duplicate, future, catalog, digest and tenant checks");
 
             // Advance disposable schedule projections without modifying protected policies.
             SQL(@"UPDATE dbo.InventoryDelivery SET ExpiryUtc=DATEADD(day,5,SYSUTCDATETIME());
@@ -85,6 +90,8 @@ public sealed class DispatchTests : ITransport
             SQL(@"UPDATE dbo.InventoryNotice SET DueUtc=SYSUTCDATETIME(),Status='Pending' WHERE Kind='Activated';
                   UPDATE dbo.InventoryDelivery SET Suspended=1");
             Check(Run()==Result.Cancelled);
+            SQL(@"UPDATE dbo.InventoryNotice SET Status='Pending',DueUtc=SYSUTCDATETIME() WHERE Kind='Tomorrow'");
+            Check(Run()==Result.Cancelled && calls==4);
             SQL(@"UPDATE dbo.InventoryDelivery SET Suspended=0,ExpiryUtc=DATEADD(day,-1,SYSUTCDATETIME());
                   UPDATE dbo.InventoryNotice SET DueUtc=SYSUTCDATETIME(),ExpiryUtc=(SELECT ExpiryUtc FROM dbo.InventoryDelivery)
                   WHERE Kind='Expired';
