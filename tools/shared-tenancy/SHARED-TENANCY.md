@@ -33,8 +33,16 @@ Do this on a copy first. Do not run it against the live database until the copy 
 8. Sign in as the existing admin. That account now belongs to organization `default`.
 9. Create a test organization and confirm it cannot see `default` data.
 
-To leave Shared mode, turn the security policy off and restore the previous `LicensingMode`. Keep the backup until that rollback is proven.
+To leave Shared mode, run `tools/shared-tenancy/Rollback-SharedTenancy.sql`, restore the previous `LicensingMode`, and recycle the app pool. The rollback drops the security policy and predicate, and restores the `default` insert value on `TenantId`. It leaves the tenant columns and composite keys in place. Keep the backup until that rollback is proven.
+
+## SQL permissions
+
+The migration, switch-on, and rollback scripts need a normal database owner on that one database. They create tables, columns, keys, a trigger, a function, and a security policy. They do not need `sysadmin` or server-level rights. On SmarterASP shared SQL Server 2022 the site login is the owner of its own database, which is enough for these statements. Confirm that on a copy before the live switch-on. A login that can only read and write rows cannot run the scripts.
 
 ## Isolation
 
-Every business table carries `TenantId`. After switch-on, SQL Server hides rows whose `TenantId` does not match `SESSION_CONTEXT('InventoryTenant')`. The application sets that value from the authenticated session on each database connection and clears it when the connection closes. Stored procedures and the mobile API use the same connections, so they inherit the same filter.
+Every business table carries `TenantId`. After switch-on, SQL Server hides rows whose `TenantId` does not match `SESSION_CONTEXT('InventoryTenant')`. The application sets that value from the authenticated session on each database connection and clears it when the connection opens and closes, so a pooled connection cannot keep the previous organization. Stored procedures, views, and the mobile API use the same connections, so they inherit the same filter. Numeric record IDs are unique inside one organization, so two customers can both have product `1`. Employee logins stay unique across the whole database.
+
+## Legacy signed licenses
+
+Customers who host Inventory on their own server keep `Inventory.LicensingMode=Required` and the signed license file. Shared mode stays off unless an operator sets `Shared`. Merging this change does not alter that self-hosted path.

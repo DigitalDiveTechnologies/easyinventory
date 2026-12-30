@@ -16,6 +16,7 @@
         @using (Html.BeginForm())
         {
             @Html.AntiForgeryToken()
+            @Html.HiddenFor(model => model.Id)
             <div class="box-body inv-form-stack">
                 @Html.ValidationSummary(true, "", new { @class = "text-danger" })
 

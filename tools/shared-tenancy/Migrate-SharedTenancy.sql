@@ -74,6 +74,12 @@ IF NOT EXISTS (SELECT 1 FROM dbo.InventoryOrg WHERE TenantId='default')
     INSERT dbo.InventoryOrg(TenantId,Name,AdminLogin,Contact)
     VALUES('default', N'Default organization', 'default-admin', 'owner@localhost');
 
+DECLARE @admin varchar(50);
+SELECT TOP 1 @admin = Login FROM dbo.Employee WHERE Login IS NOT NULL AND IsActive=1
+ORDER BY CASE WHEN Id=1 THEN 0 ELSE 1 END, Id;
+IF @admin IS NOT NULL
+    UPDATE dbo.InventoryOrg SET AdminLogin=@admin WHERE TenantId='default' AND Verifier IS NULL;
+
 IF NOT EXISTS (SELECT 1 FROM dbo.InventoryPolicy WHERE TenantId='default')
     INSERT dbo.InventoryPolicy(TenantId,Revision,Grants,Blocked,Expiry,GraceDays,Business,Contact,Actor,Event,Changed)
     VALUES('default',1,

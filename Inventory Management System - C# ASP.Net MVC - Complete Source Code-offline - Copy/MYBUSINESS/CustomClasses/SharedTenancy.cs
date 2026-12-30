@@ -148,7 +148,7 @@ namespace MYBUSINESS.CustomClasses
             using (var tx = db.BeginTransaction())
             {
                 if (Exists(db, tx, "SELECT 1 FROM dbo.InventoryOrg WHERE TenantId=@id OR AdminLogin=@login", tenant, login) ||
-                    Exists(db, tx, "SELECT 1 FROM dbo.Employee WHERE Login=@login", tenant, login))
+                    Exists(db, tx, "SELECT 1 FROM dbo.InventoryDirectory WHERE Login=@login", tenant, login))
                     return "That customer ID or admin login is already used.";
 
                 using (var cmd = new SqlCommand(@"INSERT dbo.InventoryOrg(TenantId,Name,AdminLogin,Contact,SetupDigest,SetupDeadline,Created)
@@ -287,28 +287,30 @@ namespace MYBUSINESS.CustomClasses
             if (String.IsNullOrWhiteSpace(login) || password == null || password.Length > 128) return false;
             using (var db = Open())
             {
-                using (var cmd = new SqlCommand(@"SELECT o.TenantId, o.AdminLogin, o.Salt, o.Verifier
-                    FROM dbo.InventoryOrg o WHERE o.AdminLogin=@login", db))
+                using (var cmd = new SqlCommand("SELECT TenantId FROM dbo.InventoryDirectory WHERE Login=@login", db))
                 {
                     cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
+                    tenant = cmd.ExecuteScalar() as string;
+                }
+                if (tenant == null) return false;
+
+                bool adminVerified = false;
+                using (var cmd = new SqlCommand("SELECT AdminLogin, Salt, Verifier FROM dbo.InventoryOrg WHERE TenantId=@id", db))
+                {
+                    cmd.Parameters.Add("@id", SqlDbType.VarChar, 40).Value = tenant;
                     using (var row = cmd.ExecuteReader())
                     {
-                        if (row.Read() && !row.IsDBNull(2) && !row.IsDBNull(3))
+                        if (row.Read() && String.Equals(row.GetString(0), login.Trim(), StringComparison.OrdinalIgnoreCase)
+                            && !row.IsDBNull(1) && !row.IsDBNull(2))
                         {
-                            tenant = row.GetString(0);
-                            if (!FixedEquals(Derive(password, (byte[])row[2]), (byte[])row[3])) return false;
+                            if (!FixedEquals(Derive(password, (byte[])row[1]), (byte[])row[2])) return false;
+                            adminVerified = true;
                         }
                     }
                 }
-                if (tenant == null)
+                SetTenant(db, null, tenant);
+                if (!adminVerified)
                 {
-                    using (var cmd = new SqlCommand("SELECT TenantId FROM dbo.Employee WHERE Login=@login AND IsActive=1", db))
-                    {
-                        cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
-                        tenant = cmd.ExecuteScalar() as string;
-                    }
-                    if (tenant == null) return false;
-                    SetTenant(db, null, tenant);
                     using (var cmd = new SqlCommand("SELECT Password FROM dbo.Employee WHERE Login=@login AND TenantId=@id AND IsActive=1", db))
                     {
                         cmd.Parameters.Add("@login", SqlDbType.VarChar, 50).Value = login.Trim();
@@ -362,6 +364,7 @@ namespace MYBUSINESS.CustomClasses
             if (policy == null || !policy.AllowsMethod(context.Request.HttpMethod)) return false;
             context.Items[PolicyItem] = policy;
             if (controller == "UserManagement" && action == "Workspace") return true;
+            if (controller == "Employees" && action == "Edit") return true;
             if (controller == "InventoryMobile")
             {
                 switch (action)
@@ -401,6 +404,7 @@ namespace MYBUSINESS.CustomClasses
                 provider = new EntityConnectionStringBuilder(raw).ProviderConnectionString;
             var db = new SqlConnection(provider);
             db.Open();
+            ClearTenant(db, null);
             return db;
         }
 
@@ -525,7 +529,14 @@ namespace MYBUSINESS.CustomClasses
             {
                 var sql = connection as SqlConnection;
                 if (sql == null) return;
-                var tenant = clear ? null : CurrentTenant();
+                SetContext(sql, null);
+                if (clear) return;
+                var tenant = CurrentTenant();
+                if (tenant != null) SetContext(sql, tenant);
+            }
+
+            static void SetContext(SqlConnection sql, string tenant)
+            {
                 using (var cmd = sql.CreateCommand())
                 {
                     cmd.CommandText = "EXEC sys.sp_set_session_context @key=N'InventoryTenant', @value=@v, @read_only=0";

@@ -195,7 +195,8 @@ namespace MYBUSINESS.Controllers
             var relative = Url.Action("Setup") + "#" + id + "." + invite.Token;
             ViewBag.Accepted = TryNotify(invite.Contact,relative);
             ViewBag.Link = relative;
-            return View("Handoff",invite);
+            ViewBag.Customer = id;
+            return View(SharedTenancy.Enabled ? "SharedHandoff" : "Handoff", invite);
         }
 
         [HttpPost]

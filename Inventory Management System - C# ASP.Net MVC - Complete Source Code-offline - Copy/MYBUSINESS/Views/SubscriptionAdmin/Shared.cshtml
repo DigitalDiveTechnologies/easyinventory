@@ -76,7 +76,7 @@
                 {
                     <tr>
                         <td>@org.Name<br /><small>@org.TenantId</small></td>
-                        <td>@org.AdminLogin<br /><small>@(org.SetupComplete ? "Password set" : "Waiting for setup")</small></td>
+                        <td>@org.AdminLogin<br /><small>@(org.SetupComplete || org.TenantId == "default" ? "Password set" : "Waiting for setup")</small></td>
                         <td>@(org.Policy == null ? "No license" : org.Policy.State)</td>
                         <td>@(org.Policy == null ? "" : org.Policy.End.ToString("u"))</td>
                     </tr>
