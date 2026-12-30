@@ -134,3 +134,23 @@ def exercise(browser,page,base,out):
         assert run(db,provider)=="Idle" and provider.calls<=1
         assert db.execute("SELECT COUNT(*) FROM dbo.InventoryJob WHERE State='Ready'").fetchval()==1
     print("Provision PASS: lost response, wrong catalog, partial DDL, schema drift, missing report and abandoned claims never retried")
+
+if __name__=="__main__":
+    from provision import bootstrap,verify
+    import traceback
+    # Standalone preflight runs before the IIS tests. No provider or portal configuration.
+    catalog="InventorySchemaSmoke"
+    try:
+        connect("master").execute("CREATE DATABASE InventorySchemaSmoke")
+        conn=connect(catalog,False)
+        pin=bootstrap(conn,catalog,"smoke","smoke.fixture","Schema fixture",Local.profile,[])
+        verify(conn,pin,catalog,"smoke","smoke.fixture")
+        conn.close()
+        print("Fresh metadata, seed and report shape preflight PASS")
+    except Exception as failure:
+        frames=traceback.extract_tb(failure.__traceback__)
+        print("Schema preflight stopped",type(failure).__name__,[(f.name,f.lineno) for f in frames])
+        if isinstance(failure,pyodbc.Error):
+            # Closed synthetic fixture only. Never print connection details.
+            print("ODBC status",str(failure.args[0])[:5])
+        raise SystemExit(1)

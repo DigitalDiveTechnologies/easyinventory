@@ -135,6 +135,7 @@ def exercise_business(page,base,db,out):
         for index,(order_id,) in enumerate(ids):
             result=db.execute("EXEC dbo.sp"+table+"Report ?",order_id)
             rows=result.fetchall()
+            result.close()
             assert len(rows)==1
             record=rows[0]
             assert record.Id==order_id and record.ProductName=="DEMO Widget" and record.BizName=="ABC"

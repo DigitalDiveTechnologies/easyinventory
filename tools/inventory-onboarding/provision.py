@@ -31,7 +31,11 @@ def report_contracts(db,check_source):
             definition=db.execute("SELECT OBJECT_DEFINITION(OBJECT_ID(?,'P'))","dbo."+proc).fetchval()
             require(definition and ("EXEC(N'"+definition.replace("'","''")+"');") in schema()[0])
         cur=db.execute("EXEC dbo."+proc+" ?", "00000000-0000-0000-0000-000000000000")
-        require([field[0] for field in cur.description]==columns and not cur.fetchall())
+        try:
+            require([field[0] for field in cur.description]==columns and not cur.fetchall())
+            require(not cur.nextset())
+        finally:
+            cur.close()
 
 def check_model(db):
     # Compare actual SQL metadata with the independently exported EDMX contract.

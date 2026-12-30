@@ -242,6 +242,8 @@ function Create-EmptyModelTables($db) {
   }
 }
 try {
+  python (Join-Path $PSScriptRoot 'provision_test.py')
+  if ($LASTEXITCODE) { throw 'Fresh database preflight failed' }
   foreach ($f in $fixtures) {
     SQL master "CREATE DATABASE [$($f.Db)]"
     SQL $f.Db @'
