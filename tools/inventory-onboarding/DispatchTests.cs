@@ -60,8 +60,8 @@ public sealed class DispatchTests : ITransport
             SQL("UPDATE dbo.InventoryNotice SET Status='Uncertain',Attempt=NEWID(),AttemptUtc=SYSUTCDATETIME() WHERE Kind='Activated'");
             Check(Run()==Result.Empty && calls==0);
             SQL("UPDATE dbo.InventoryNotice SET Status='Pending' WHERE Kind='Activated'");
-            var a=Task.Factory.StartNew(Run);
-            var b=Task.Factory.StartNew(Run);
+            var a=Task.Factory.StartNew<Result>(Run);
+            var b=Task.Factory.StartNew<Result>(Run);
             Task.WaitAll(a,b);
             Check(calls==1 && (a.Result==Result.Delivered || b.Result==Result.Delivered));
             Check(Run()==Result.Empty && calls==1);

@@ -17,9 +17,9 @@ $fixtures = @(
 )
 $process = $null
 $compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
-  $worker=Join-Path $env:RUNNER_TEMP 'NoticeCheck.exe'
-  & $compiler /nologo /target:exe /r:System.Configuration.dll /main:DispatchTests "/out:$worker" (Join-Path $PSScriptRoot 'Dispatch.cs') (Join-Path $PSScriptRoot 'DispatchTests.cs')
-  if ($LASTEXITCODE) { throw 'Notice QA compile failed' }
+$worker=Join-Path $env:RUNNER_TEMP 'NoticeCheck.exe'
+& $compiler /nologo /target:exe /r:System.Configuration.dll /main:DispatchTests "/out:$worker" (Join-Path $PSScriptRoot 'Dispatch.cs') (Join-Path $PSScriptRoot 'DispatchTests.cs')
+if ($LASTEXITCODE) { throw 'Notice QA compile failed' }
 
 $sqlTool = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
 if (-not $sqlTool) {
