@@ -33,13 +33,6 @@ try {
   }
   Metadata master 'ALTER DATABASE InventoryArchive SET READ_ONLY WITH ROLLBACK IMMEDIATE'
   $stage='metadata'
-  $scope="('Customer','Department','Employee','Location','MyBusinessInfo','Payment','PO','POD','Product','SO','SOD','Supplier')"
-  $fields=Metadata InventoryArchive "SELECT CONCAT(t.name,' ',c.name,' ',TYPE_NAME(c.user_type_id),' ',c.max_length,' ',c.precision,' ',c.scale,' ',c.is_nullable,' ',c.is_identity,' ',CASE WHEN d.definition IS NULL THEN '-' WHEN d.definition NOT LIKE '%[^0-9().-]%' THEN d.definition ELSE 'EXPR' END)
-    FROM sys.tables t JOIN sys.columns c ON t.object_id=c.object_id LEFT JOIN sys.default_constraints d ON d.object_id=c.default_object_id WHERE t.name IN $scope ORDER BY t.name,c.column_id"
-  foreach ($field in $fields) { Write-Output "COLUMN $field" }
-  Metadata InventoryArchive "SELECT CONCAT('INDEX ',t.name,' ',i.is_primary_key,' ',i.is_unique,' ',i.type_desc,' ',c.name,' ',ic.key_ordinal) FROM sys.tables t JOIN sys.indexes i ON i.object_id=t.object_id JOIN sys.index_columns ic ON ic.object_id=i.object_id AND i.index_id=ic.index_id JOIN sys.columns c ON c.object_id=t.object_id AND c.column_id=ic.column_id WHERE t.name IN $scope"
-  Metadata InventoryArchive "SELECT CONCAT('FK ',OBJECT_NAME(parent_object_id),' ',COL_NAME(parent_object_id,parent_column_id),' ',OBJECT_NAME(referenced_object_id),' ',COL_NAME(referenced_object_id,referenced_column_id)) FROM sys.foreign_key_columns WHERE OBJECT_NAME(parent_object_id) IN $scope"
-  Metadata InventoryArchive "SELECT CONCAT('OBJECTS ',type_desc,' ',COUNT(*)) FROM sys.objects WHERE is_ms_shipped=0 GROUP BY type_desc"
   foreach ($proc in 'spPOReport','spSOReport') {
     $source=Metadata InventoryArchive "SELECT definition FROM sys.sql_modules WHERE object_id=OBJECT_ID(N'dbo.$proc','P')"
     if (!$source) { Write-Output "ARCHIVE missing $proc"; continue }
@@ -48,6 +41,14 @@ try {
     if ($clean -match '(?i)password|login|secret|credential|openrowset|exec\s|https?://|[a-z0-9]{40,}') { Write-Output "ARCHIVE blocked $proc"; continue }
     foreach ($line in ($clean -split "\r?\n")) { if ($line.Trim()) { Write-Output "DEFINITION $proc $($line.Trim())" } }
   }
+  $scope="('Customer','Department','Employee','Location','MyBusinessInfo','Payment','PO','POD','Product','SO','SOD','Supplier')"
+  $fields=Metadata InventoryArchive "SELECT CONCAT(t.name,' ',c.name,' ',TYPE_NAME(c.user_type_id),' ',c.max_length,' ',c.precision,' ',c.scale,' ',c.is_nullable,' ',c.is_identity,' ',CASE WHEN d.definition IS NULL THEN '-' WHEN d.definition NOT LIKE '%[^0-9().-]%' THEN d.definition ELSE 'EXPR' END)
+    FROM sys.tables t JOIN sys.columns c ON t.object_id=c.object_id LEFT JOIN sys.default_constraints d ON d.object_id=c.default_object_id WHERE t.name IN $scope ORDER BY t.name,c.column_id"
+  foreach ($field in $fields) { Write-Output "COLUMN $field" }
+  Metadata InventoryArchive "SELECT CONCAT('INDEX ',t.name,' ',i.is_primary_key,' ',i.is_unique,' ',i.type_desc COLLATE DATABASE_DEFAULT,' ',c.name,' ',ic.key_ordinal) FROM sys.tables t JOIN sys.indexes i ON i.object_id=t.object_id JOIN sys.index_columns ic ON ic.object_id=i.object_id AND i.index_id=ic.index_id JOIN sys.columns c ON c.object_id=t.object_id AND c.column_id=ic.column_id WHERE t.name IN $scope"
+  Metadata InventoryArchive "SELECT CONCAT('FK ',OBJECT_NAME(parent_object_id),' ',COL_NAME(parent_object_id,parent_column_id),' ',OBJECT_NAME(referenced_object_id),' ',COL_NAME(referenced_object_id,referenced_column_id)) FROM sys.foreign_key_columns WHERE OBJECT_NAME(parent_object_id) IN $scope"
+  Metadata InventoryArchive "SELECT CONCAT('OBJECTS ',type_desc,' ',COUNT(*)) FROM sys.objects WHERE is_ms_shipped=0 GROUP BY type_desc"
+
 } catch {
   foreach ($issue in $_.Exception.GetBaseException().Errors) {
     Write-Output ("ARCHIVE SQL code "+$issue.Number)

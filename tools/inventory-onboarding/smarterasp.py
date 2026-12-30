@@ -101,6 +101,10 @@ class Provider:
         self.extra=[]
         require(re.fullmatch(r"[A-Za-z0-9.-]+,[0-9]{1,5}",self.server))
         require(config["schema"]==schema_hash())
+        require(config["compatibility"]["passed_schema"]==schema_hash() and
+                re.fullmatch(r"[0-9a-f]{40}",config["compatibility"]["reviewed_commit"]) and
+                re.fullmatch(r"[1-9][0-9]+",str(config["compatibility"]["isolated_run"])))
+        require(config["compatibility"]["approved_sql_hashes"]==[s["sha256"] for s in config["approved_sql"]])
         require(config["approved"] is True and config["schema_approved"] is True and int(config["quota"])>0)
         require(1<=self.profile["type"]<=999 and 1<=self.profile["right"]<=9999)
         for file in config["approved_sql"]:

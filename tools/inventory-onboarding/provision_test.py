@@ -20,6 +20,8 @@ class Local:
     extra=[]
     def __init__(self,fault=""):
         self.fault=fault
+        if fault=="drift":
+            self.extra=["ALTER TABLE dbo.Product ALTER COLUMN Name varchar(99) NULL"]
         self.calls=0
     def preflight(self,key,catalog):
         require(self.fault!="capacity")
@@ -120,7 +122,7 @@ def exercise(browser,page,base,out):
     from fresh_business import exercise_business
     exercise_business(guest,base,tenant,out)
     assert connect("InventoryLicenseQA01").execute("SELECT COUNT(*) FROM Product WHERE Name='DEMO Widget'").fetchval()==0
-    for fault in ("lost","wrong","partial","crash"):
+    for fault in ("lost","wrong","partial","drift","crash"):
         send(tenant=fault,login=fault+".fixture")
         provider=Local(fault)
         if fault=="crash":

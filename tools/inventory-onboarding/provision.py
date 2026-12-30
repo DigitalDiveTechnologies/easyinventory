@@ -1,5 +1,6 @@
 """Operator worker. No HTTP listener, no web credentials, no automatic retry of writes."""
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -16,8 +17,47 @@ def schema():
     return [ (ROOT / name).read_text(encoding="utf-8-sig").replace("\r\n","\n")
              for name in ("FreshInventory.sql","Enrollment.sql") ]
 
+def model_text():
+    return (ROOT/"FreshModel.json").read_text(encoding="utf-8-sig").replace("\r\n","\n")
+
 def schema_hash():
-    return hashlib.sha256("\n".join(schema()).encode()).hexdigest()
+    return hashlib.sha256("\n".join(schema()+[model_text()]).encode()).hexdigest()
+
+def check_model(db):
+    # Compare actual SQL metadata with the independently exported EDMX contract.
+    model=json.loads(model_text())
+    require(len(model["tables"])==12 and len(model["relations"])==12)
+    found={t:{"fields":{},"pk":[]} for t in model["tables"]}
+    for table,name,kind,size,precision,scale,identity,nullable in db.execute("""
+        SELECT t.name,c.name,TYPE_NAME(c.user_type_id),c.max_length,c.precision,c.scale,c.is_identity,c.is_nullable
+        FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id WHERE SCHEMA_NAME(t.schema_id)='dbo'"""):
+        if table not in found:
+            continue
+        if kind in ("varchar","char","nvarchar","nchar"):
+            size=size//2 if kind.startswith("n") else size
+            kind+=f"({size})"
+        elif kind in ("numeric","decimal"):
+            kind+=f"({precision},{scale})"
+        found[table]["fields"][name]=kind+(" identity" if identity else "")+(" null" if nullable else " not null")
+    for table,name in db.execute("""
+        SELECT t.name,c.name FROM sys.tables t JOIN sys.indexes i ON i.object_id=t.object_id
+        JOIN sys.index_columns k ON k.object_id=t.object_id AND k.index_id=i.index_id
+        JOIN sys.columns c ON c.object_id=t.object_id AND c.column_id=k.column_id
+        WHERE SCHEMA_NAME(t.schema_id)='dbo' AND i.is_primary_key=1 AND i.is_disabled=0 ORDER BY k.key_ordinal"""):
+        if table in found:
+            found[table]["pk"].append(name)
+    require(found==model["tables"])
+    relations=[list(r) for r in db.execute("""
+        SELECT OBJECT_NAME(c.parent_object_id),COL_NAME(c.parent_object_id,c.parent_column_id),
+        OBJECT_NAME(c.referenced_object_id),COL_NAME(c.referenced_object_id,c.referenced_column_id)
+        FROM sys.foreign_key_columns c JOIN sys.foreign_keys f ON f.object_id=c.constraint_object_id
+        WHERE f.is_disabled=0 AND f.is_not_trusted=0 AND OBJECT_SCHEMA_NAME(c.parent_object_id)='dbo'
+        AND OBJECT_SCHEMA_NAME(c.referenced_object_id)='dbo'""")]
+    require(sorted(relations)==sorted(model["relations"]))
+    require(db.execute("SELECT COUNT(*) FROM sys.triggers WHERE parent_class=1 AND is_ms_shipped=0").fetchval()==0)
+    require(db.execute("SELECT COUNT(*) FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.InventoryInvite') AND name='OnePending' AND is_unique=1 AND has_filter=1 AND is_disabled=0").fetchval()==1)
+    require(db.execute("SELECT COUNT(*) FROM sys.views WHERE object_id=OBJECT_ID('dbo.InventoryDispatchState')").fetchval()==1)
+    require(db.execute("SELECT COUNT(*) FROM sys.check_constraints WHERE is_disabled=1 OR is_not_trusted=1").fetchval()==0)
 
 def claim(control):
     # Autocommit before any remote action. An abandoned attempt is never reclaimed.
@@ -53,6 +93,7 @@ def bootstrap(db,catalog,tenant,login,business,profile,extra):
         cursor=db.execute(batch)
         while cursor.nextset():
             pass
+    check_model(db)
     db.execute("INSERT dbo.MyBusinessInfo(Id,BizName) VALUES(1,?)",business)
     db.execute("""INSERT dbo.InventoryEnrollment(Slot,TenantId,AdminLogin,AdminType,AdminRight,DepartmentId)
         VALUES(1,?,?,?,?,1)""",tenant,login,profile["type"],profile["right"])
@@ -66,7 +107,9 @@ def verify(db,pin,catalog,tenant,login):
     row=db.execute("""SELECT TenantId,AdminLogin,Revision FROM dbo.InventoryEnrollment WHERE Slot=1""").fetchone()
     require(row and tuple(row)==(tenant,login,0))
     require(db.execute("SELECT COUNT(*) FROM dbo.Employee").fetchval()==0)
-    for table in ("Customer","Supplier","Product","SO","PO","Payment"):
+    for table in ("Location","Department","MyBusinessInfo"):
+        require(db.execute("SELECT COUNT(*) FROM dbo.["+table+"] WHERE Id=1").fetchval()==1)
+    for table in ("Customer","Supplier","Product","SO","PO","SOD","POD","Payment","InventoryInvite","InventoryDelivery","InventoryNotice"):
         require(db.execute("SELECT COUNT(*) FROM dbo.["+table+"]").fetchval()==0)
 
 def run(control,provider):
