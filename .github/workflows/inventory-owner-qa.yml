@@ -10,7 +10,9 @@ on:
       - '**/ManagedInventory.cs'
       - '**/TenantEnrollment.cs'
       - '**/UserManagementController.cs'
+      - '**/SharedTenancy.cs'
       - 'tools/inventory-onboarding/**'
+      - 'tools/shared-tenancy/**'
 permissions:
   contents: read
 jobs:
@@ -45,6 +47,7 @@ jobs:
           python ./tools/inventory-onboarding/test_contract.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ./tools/inventory-onboarding/Test-Onboarding.ps1
+          ./tools/shared-tenancy/Test-SharedTenancy.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

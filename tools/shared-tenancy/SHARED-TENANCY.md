@@ -1,0 +1,40 @@
+# Shared-database customer onboarding
+
+This mode keeps every customer organization in **one** SQL Server database. Isolation is enforced by SQL Server row-level security. The tenant comes only from the signed-in session.
+
+Merging this code does **not** change the live site. Shared mode stays off until an operator runs the migration, enables row-level security, and sets `Inventory.LicensingMode` to `Shared`.
+
+## What the owner does
+
+1. Sign in at `/SubscriptionAdmin/Login`.
+2. Create a customer: organization name, customer ID, admin login, contact, module checkboxes, and license length.
+3. Copy the one-time setup link and send it privately to the customer admin.
+4. Later, change features, renew, or block from the same page.
+
+No signed license file, no new database, and no per-customer `Web.config` edit.
+
+## What the customer does
+
+1. Open the setup link and choose a password.
+2. Sign in at `/UserManagement/Login`.
+3. Use only the modules on the license. Other organizations' products, stock, sales, and reports are not visible.
+
+## Switch on
+
+Do this on a copy first. Do not run it against the live database until the copy has been checked.
+
+1. Deploy the new application files as usual. Leave the current `Inventory.LicensingMode` unchanged.
+2. Back up the live database.
+3. Run `tools/shared-tenancy/Migrate-SharedTenancy.sql` against that one database. Existing rows become organization `default`.
+4. Confirm the current site still works.
+5. Run `tools/shared-tenancy/Enable-SharedTenancy.sql`.
+6. In the protected live `Web.config`, set `Inventory.LicensingMode` to `Shared`. Remove per-customer `Inventory.Users.*` and `Inventory.*` connection strings only after Shared mode is confirmed.
+7. Recycle the app pool.
+8. Sign in as the existing admin. That account now belongs to organization `default`.
+9. Create a test organization and confirm it cannot see `default` data.
+
+To leave Shared mode, turn the security policy off and restore the previous `LicensingMode`. Keep the backup until that rollback is proven.
+
+## Isolation
+
+Every business table carries `TenantId`. After switch-on, SQL Server hides rows whose `TenantId` does not match `SESSION_CONTEXT('InventoryTenant')`. The application sets that value from the authenticated session on each database connection and clears it when the connection closes. Stored procedures and the mobile API use the same connections, so they inherit the same filter.

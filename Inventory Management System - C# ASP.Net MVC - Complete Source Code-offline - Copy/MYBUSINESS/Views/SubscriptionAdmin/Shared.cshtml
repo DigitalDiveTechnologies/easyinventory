@@ -1,0 +1,116 @@
+@using MYBUSINESS.CustomClasses
+@model System.Collections.Generic.List<SharedTenancy.OrgRow>
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Customers | Owner portal</title>
+    <style>
+        :root{font:16px/1.5 system-ui,sans-serif;color:#142338;background:#f3f6f9}
+        body{margin:0}header{background:#16304a;color:#fff;padding:1rem 5vw}
+        main{max-width:980px;margin:auto;padding:1.5rem 1.25rem}
+        h1,h2{margin:.2rem 0 .8rem} .card{background:#fff;border:1px solid #d8e2ec;border-radius:.75rem;padding:1rem;margin:1rem 0}
+        label{display:grid;gap:.25rem;margin:.4rem 0} input,select,button{font:inherit;padding:.5rem .7rem}
+        button{background:#16304a;color:#fff;border:0;border-radius:.4rem;cursor:pointer}
+        .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.6rem}
+        .notice{padding:.7rem;background:#fff2cb;border-radius:.5rem} table{width:100%;border-collapse:collapse}
+        td,th{padding:.55rem;border-bottom:1px solid #e2e8ef;text-align:left} .muted{color:#465b70}
+        fieldset{border:1px solid #d8e2ec;border-radius:.5rem} 
+    </style>
+</head>
+<body>
+<header>Digital Dive Inventory · Owner portal</header>
+<main>
+    @using (Html.BeginForm("Logout","SubscriptionAdmin",FormMethod.Post))
+    {
+        @Html.AntiForgeryToken()
+        <button style="float:right">Sign out</button>
+    }
+    <h1>Customers</h1>
+    <p class="muted">Create an organization, choose the modules it can use, and send the setup link. All customers share this site and stay isolated from each other.</p>
+    @if (TempData["Result"] != null) { <p class="notice">@TempData["Result"]</p> }
+
+    <section class="card">
+        <h2>Create a customer</h2>
+        @using (Html.BeginForm("CreateOrg","SubscriptionAdmin",FormMethod.Post))
+        {
+            @Html.AntiForgeryToken()
+            <div class="grid">
+                <label>Organization name<input name="business" required maxlength="120" /></label>
+                <label>Customer ID<input name="tenant" required pattern="[a-z][a-z0-9_\-]{1,39}" placeholder="abc" maxlength="40" /></label>
+                <label>Admin login<input name="login" required minlength="3" maxlength="50" /></label>
+                <label>Contact email<input name="contact" type="email" required maxlength="254" /></label>
+                <label>License length<input name="duration" type="number" min="1" value="1" required /></label>
+                <label>Unit<select name="unit"><option>days</option><option selected>months</option><option>years</option></select></label>
+            </div>
+            <p>Choose the modules this customer can use.</p>
+            <div class="grid">
+            @foreach (var module in Feature.Catalog)
+            {
+                <fieldset><legend>@module.Label</legend>
+                @foreach (var op in module.Actions)
+                {
+                    var grant = module.Id + "." + op;
+                    <label style="display:inline-block;margin-right:.6rem"><input type="checkbox" name="grant" value="@grant" /> @op</label>
+                }
+                </fieldset>
+            }
+            </div>
+            <p><button>Create customer and license</button></p>
+        }
+    </section>
+
+    <section class="card">
+        <h2>Existing customers</h2>
+        @if (Model.Count == 0) { <p>No customers yet.</p> }
+        else
+        {
+            <table>
+                <tr><th>Organization</th><th>Admin</th><th>Status</th><th>Expires</th></tr>
+                @foreach (var org in Model)
+                {
+                    <tr>
+                        <td>@org.Name<br /><small>@org.TenantId</small></td>
+                        <td>@org.AdminLogin<br /><small>@(org.SetupComplete ? "Password set" : "Waiting for setup")</small></td>
+                        <td>@(org.Policy == null ? "No license" : org.Policy.State)</td>
+                        <td>@(org.Policy == null ? "" : org.Policy.End.ToString("u"))</td>
+                    </tr>
+                    if (org.Policy != null)
+                    {
+                        <tr><td colspan="4">
+                            @using (Html.BeginForm("Manage","SubscriptionAdmin",FormMethod.Post))
+                            {
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="customer" value="@org.TenantId" />
+                                <div class="grid">
+                                @foreach (var module in Feature.Catalog)
+                                {
+                                    <fieldset><legend>@module.Label</legend>
+                                    @foreach (var op in module.Actions)
+                                    {
+                                        var grant = module.Id + "." + op;
+                                        <label style="display:inline-block;margin-right:.6rem"><input type="checkbox" name="grant" value="@grant" @(org.Policy.Grants.Split(',').Contains(grant) ? "checked" : null) /> @op</label>
+                                    }
+                                    </fieldset>
+                                }
+                                </div>
+                                <button name="operation" value="Permissions">Save features</button>
+                                <label style="display:inline-block">Renew <input type="number" name="amount" min="1" value="1" style="width:5rem" /></label>
+                                <select name="unit"><option>days</option><option selected>months</option><option>years</option></select>
+                                <button name="operation" value="Renew">Renew</button>
+                                <button name="operation" value="@(org.Policy.Blocked ? "Unblock" : "Block")">@(org.Policy.Blocked ? "Unblock" : "Block")</button>
+                            }
+                        </td></tr>
+                    }
+                }
+            </table>
+        }
+    </section>
+</main>
+</body>
+</html>

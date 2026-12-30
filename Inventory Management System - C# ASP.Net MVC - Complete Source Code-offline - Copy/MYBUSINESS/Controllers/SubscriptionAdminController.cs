@@ -69,6 +69,10 @@ namespace MYBUSINESS.Controllers
 
             try
             {
+                if (SharedTenancy.Enabled)
+                {
+                    return View("Shared", SharedTenancy.Organizations());
+                }
                 if (ManagedInventory.Enabled)
                 {
                     ViewBag.Jobs = CustomerJob.All();
@@ -196,10 +200,51 @@ namespace MYBUSINESS.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        public ActionResult CreateOrg()
+        {
+            NoStore();
+            var config = Configuration();
+            if (!SharedTenancy.Enabled || config == null) return HttpNotFound();
+            if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+            try
+            {
+                int duration;
+                Int32.TryParse(Request.Form["duration"], out duration);
+                var result = SharedTenancy.Create(Request.Form["business"], Request.Form["tenant"],
+                    Request.Form["login"], Request.Form["contact"], Request.Form.GetValues("grant"),
+                    duration, Request.Form["unit"], config.Username);
+                if (result != null && result.StartsWith("CREATED:", StringComparison.Ordinal))
+                {
+                    var tenant = (Request.Form["tenant"] ?? "").Trim().ToLowerInvariant();
+                    var token = result.Substring(("CREATED:" + tenant + ".").Length);
+                    var invite = new Invitation { Business = Request.Form["business"], Contact = Request.Form["contact"], Token = token };
+                    return Handoff(tenant, invite);
+                }
+                TempData["Result"] = result;
+                return RedirectToAction("Index");
+            }
+            catch (Exception) { return Unavailable(); }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult Manage()
         {
             NoStore();
             var config = Configuration();
+            if (SharedTenancy.Enabled && config != null)
+            {
+                if (!HasOwnerCookie(config)) return RedirectToAction("Login");
+                try
+                {
+                    int duration;
+                    Int32.TryParse(Request.Form["amount"], out duration);
+                    TempData["Result"] = SharedTenancy.Apply(Request.Form["customer"], Request.Form["operation"],
+                        Request.Form.GetValues("grant"), duration, Request.Form["unit"], config.Username);
+                    return RedirectToAction("Index");
+                }
+                catch (Exception) { return Unavailable(); }
+            }
             if (!ManagedInventory.Enabled || config == null) return HttpNotFound();
             if (!HasOwnerCookie(config)) return RedirectToAction("Login");
             try
@@ -303,7 +348,7 @@ namespace MYBUSINESS.Controllers
         public ActionResult Setup()
         {
             NoStore();
-            if (!ManagedInventory.Enabled || !Request.IsSecureConnection) return HttpNotFound();
+            if ((!ManagedInventory.Enabled && !SharedTenancy.Enabled) || !Request.IsSecureConnection) return HttpNotFound();
             Response.Headers["Referrer-Policy"] = "no-referrer";
             Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'";
             return View();
@@ -313,9 +358,16 @@ namespace MYBUSINESS.Controllers
         public ActionResult CompleteSetup()
         {
             NoStore();
-            if (!ManagedInventory.Enabled || !Request.IsSecureConnection) return HttpNotFound();
+            if ((!ManagedInventory.Enabled && !SharedTenancy.Enabled) || !Request.IsSecureConnection) return HttpNotFound();
             try
             {
+                if (SharedTenancy.Enabled)
+                {
+                    if (SharedTenancy.Activate(Request.Form["tenant"], Request.Form["token"],
+                        Request.Unvalidated.Form["password"], Request.Unvalidated.Form["confirmation"]))
+                        return RedirectToAction("Login", "UserManagement");
+                    return new HttpStatusCodeResult(400);
+                }
                 if (TenantEnrollment.Activate(Request.Form["tenant"],Request.Form["token"],
                     Request.Unvalidated.Form["password"],Request.Unvalidated.Form["confirmation"]))
                     return RedirectToAction("Login","UserManagement");
